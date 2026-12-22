@@ -23,7 +23,7 @@ export function Servicos() {
       <Cabecalho titulo="Serviços e rotas" sub="O serviço diz de quem é o problema. As regras decidem o que fazer com cada alerta que chega.">
         {ver === 'servicos' && mexe && <Botao tipo="primario" icone="novo" onClick={() => setEditar({ ...modelo, id: novoId() })}>Novo serviço</Botao>}
       </Cabecalho>
-      <Abas rotulo="Serviços e rotas" atual={ver} onAba={(v) => ir({ ver: v === 'servicos' ? '' : v }, true)} abas={[['servicos', 'Serviços', estado.servicos.length], ['regras', 'Regras', estado.regras.length]]} />
+      <Abas rotulo="Serviços e rotas" atual={ver} onAba={(v) => ir({ ver: v === 'servicos' ? '' : v }, true)} abas={[['servicos', 'Serviços', estado.servicos.length], ['regras', 'Regras', estado.regras.length]]}>
       {ver === 'regras' ? <Regras /> : (
         <section className="cartao" aria-label="Lista de serviços">
           {estado.servicos.length === 0 ? <Vazio icone="rota" titulo="Nenhum serviço ainda"><p className="sec">Cadastre o que sua empresa opera, como Checkout ou Banco de dados, e diga qual equipe responde.</p></Vazio> : (
@@ -50,6 +50,7 @@ export function Servicos() {
               })}</tbody>
             </table></div>)}
         </section>)}
+      </Abas>
       {editar && <EditarServico servico={editar} aoFechar={() => setEditar(null)} />}
       {manutencao && <Manutencoes servico={manutencao} aoFechar={() => setManutencao(null)} />}
       {excluir && <Excluir colecao="servico" id={excluir.id} nome={excluir.nome} efeito="Os alertas antigos continuam no histórico, sem serviço." aoFechar={() => setExcluir(null)} />}
@@ -72,7 +73,7 @@ function EditarServico({ servico, aoFechar }: { servico: Servico; aoFechar: () =
         <div className="grade-campos">
           <Selecao rotulo="Equipe responsável" vazio="Escolha" opcoes={estado.equipes.map((q) => [q.id, q.nome])} value={f.r.equipeId} onValor={(equipeId) => f.mudar({ equipeId })} erro={f.erros.equipeId ? 'Escolha a equipe.' : undefined} />
           <Selecao rotulo="Escalonamento" vazio={herdada ? `O da equipe (${herdada.nome})` : 'O da equipe'} opcoes={estado.politicas.map((p) => [p.id, p.nome])} value={f.r.politicaId ?? ''} onValor={(v) => f.mudar({ politicaId: v || null })} />
-          <Selecao rotulo="Prioridade padrão" opcoes={OPCOES_DE_PRIORIDADE} value={f.r.prioridadePadrao} onValor={(p) => f.mudar({ prioridadePadrao: p as Prioridade })} ajuda="Vale para alerta aberto à mão." />
+          <Selecao rotulo="Prioridade padrão" opcoes={OPCOES_DE_PRIORIDADE} value={f.r.prioridadePadrao} onValor={(p) => f.mudar({ prioridadePadrao: p as Prioridade })} ajuda="Vale para alerta aberto à mão e quando a ferramenta não diz a gravidade." />
           <Texto rotulo="Nome no FeedSM (opcional)" placeholder={f.r.nome} value={f.r.servicoFeedsm} onValor={(servicoFeedsm) => f.mudar({ servicoFeedsm })} erro={f.erros.servicoFeedsm} ajuda="Só se for diferente daqui." />
         </div>
         <Marcar rotulo="Juntar alertas próximos" ajuda={`Alertas deste serviço em até ${estado.config.correlacaoMin} min entram no primeiro, sem avisar de novo.`} marcado={f.r.correlacionar} onValor={(correlacionar) => f.mudar({ correlacionar })} />

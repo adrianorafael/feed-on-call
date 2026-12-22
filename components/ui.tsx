@@ -6,7 +6,7 @@ import {
   CirclePlay, CircleDot, CircleHelp, Copy, Ellipsis, ExternalLink, GitMerge, Info, Layers, Link2, ListOrdered, LoaderCircle, LogOut, Mail, Menu as IconeMenu, MessageSquare, Moon, Pencil,
   Phone, Plug, Plus, RefreshCw, Route, Search, Send, Settings, Siren, Smartphone, Sun, Ticket, Trash2, TriangleAlert, UserCheck, UserPlus, UserRound, Users, Webhook, X, type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { NOME_DA_PRIORIDADE } from '@/lib/dominio/mensagens';
 import { PRIORIDADES, type Alerta, type EstadoDoAlerta, type Meio, type Prioridade } from '@/lib/dominio/tipos';
 
@@ -111,15 +111,33 @@ export function Segmentos({ rotulo, opcoes, valor, onValor }: { rotulo: string; 
   return <div className="segmentos" role="group" aria-label={rotulo}>{opcoes.map(([v, t]) => <button key={v} type="button" aria-pressed={v === valor} onClick={() => onValor(v)}>{t}</button>)}</div>;
 }
 
-/** Diálogo nativo: o navegador prende o foco, fecha com Esc e devolve o foco a quem abriu. */
+/** Põe o foco no título da página. Só rola até ele para quem está no teclado. */
+export function focarTitulo() {
+  const h1 = document.querySelector<HTMLElement>('main h1');
+  h1?.focus({ preventScroll: true });
+  if (h1?.matches(':focus-visible')) h1.scrollIntoView({ block: 'center' });
+}
+/** Diálogo nativo: o navegador prende o foco e fecha com Esc. O foco começa no primeiro campo e volta a quem abriu. */
 export function Dialogo({ titulo, aoFechar, children, largo }: { titulo: string; aoFechar: () => void; children: ReactNode; largo?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
+  useEffect(() => {
+    const d = ref.current!;
+    const quemAbriu = document.activeElement as HTMLElement | null;
+    d.showModal();
+    // Sem campo, vai para o botão principal. Ação destrutiva não recebe o foco: um Enter a mais apagaria.
+    const alvo = [...d.querySelectorAll<HTMLElement>('input:not([type=hidden]), select, textarea')].find((c) => !c.matches(':disabled')) ?? d.querySelector<HTMLElement>('.botoes .botao--primario') ?? d.querySelector('h2');
+    alvo?.focus();
+    return () => {
+      d.close();
+      if (quemAbriu !== document.body) quemAbriu?.focus();
+      if (quemAbriu === document.body || document.activeElement !== quemAbriu) focarTitulo();
+    };
+  }, []);
   return (
     <dialog ref={ref} className={`dialogo ${largo ? 'largo' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); aoFechar(); }}>
       <div className="corpo">
-        <div className="titulo"><h2 id={id} className="t-titulo-3">{titulo}</h2><BotaoIcone icone="fechar" rotulo="Fechar" onClick={aoFechar} /></div>
+        <div className="titulo"><h2 id={id} className="t-titulo-3" tabIndex={-1}>{titulo}</h2><BotaoIcone icone="fechar" rotulo="Fechar" onClick={aoFechar} /></div>
         {children}
       </div>
     </dialog>
@@ -129,6 +147,24 @@ export function Dialogo({ titulo, aoFechar, children, largo }: { titulo: string;
 export function Menu({ rotulo, children }: { rotulo: string; children: (fechar: () => void) => ReactNode }) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
+  // Fixo na janela, senão a rolagem da tabela corta. A posição vai por CSSOM, que a CSP permite.
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    const posicionar = () => {
+      const m = lista.current!;
+      const b = ref.current!.getBoundingClientRect();
+      const alto = m.offsetHeight;
+      const abaixo = b.bottom + 4;
+      const topo = abaixo + alto > innerHeight - 8 && b.top - 4 - alto >= 8 ? b.top - 4 - alto : abaixo;
+      m.style.top = `${topo}px`;
+      m.style.left = `${Math.max(8, b.right - m.offsetWidth)}px`;
+    };
+    posicionar();
+    addEventListener('scroll', posicionar, true); addEventListener('resize', posicionar);
+    return () => { removeEventListener('scroll', posicionar, true); removeEventListener('resize', posicionar); };
+  }, [aberto]);
+  const voltar = () => ref.current?.querySelector('button')?.focus();
   useEffect(() => {
     if (!aberto) return;
     const fora = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
@@ -139,7 +175,7 @@ export function Menu({ rotulo, children }: { rotulo: string; children: (fechar: 
   return (
     <div className="menu" ref={ref}>
       <BotaoIcone icone="mais" rotulo={rotulo} aria-expanded={aberto} onClick={() => setAberto((v) => !v)} />
-      {aberto && <div>{children(() => setAberto(false))}</div>}
+      {aberto && <div ref={lista} onClick={voltar}>{children(() => setAberto(false))}</div>}
     </div>
   );
 }
@@ -147,7 +183,7 @@ export function Menu({ rotulo, children }: { rotulo: string; children: (fechar: 
 /** `pagina`: o vazio é a página inteira, então o título é o h1. */
 export function Vazio({ icone, titulo, children, pagina }: { icone: NomeDoIcone; titulo: string; children?: ReactNode; pagina?: boolean }) {
   const T = pagina ? 'h1' : 'p';
-  return <div className="estado-vazio"><span className="icone-vazio"><Icone nome={icone} tamanho={24} /></span><div className="pilha-p items-center"><T className="t-corpo-g-forte">{titulo}</T>{children}</div></div>;
+  return <div className="estado-vazio"><span className="icone-vazio"><Icone nome={icone} tamanho={24} /></span><div className="pilha-p items-center"><T className="t-corpo-g-forte" tabIndex={pagina ? -1 : undefined}>{titulo}</T>{children}</div></div>;
 }
 export function Faixa({ tom, icone, children }: { tom: 'alerta' | 'critico' | 'informacao' | 'sucesso'; icone: NomeDoIcone; children: ReactNode }) {
   return <div className={`faixa tom-${tom}`}><Icone nome={icone} /><div className="min-w-0 flex-1 fila flex-wrap justify-between">{children}</div></div>;
@@ -163,14 +199,17 @@ export function Migalhas({ itens, atual }: { itens: [string, string][]; atual: s
 export function Cabecalho({ titulo, sub, children }: { titulo: string; sub?: ReactNode; children?: ReactNode }) {
   return <div className="topo"><div><h1 className="t-titulo-2" tabIndex={-1}>{titulo}</h1>{sub && <p className="sec">{sub}</p>}</div>{children && <div className="acoes">{children}</div>}</div>;
 }
-export function Abas({ rotulo, abas, atual, onAba }: { rotulo: string; abas: readonly (readonly [string, string, number?])[]; atual: string; onAba: (v: string) => void }) {
+/** `children` é o conteúdo da aba atual. */
+export function Abas({ rotulo, abas, atual, onAba, children }: { rotulo: string; abas: readonly (readonly [string, string, number?])[]; atual: string; onAba: (v: string) => void; children: ReactNode }) {
+  const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const andar = (d: number) => { const i = (abas.findIndex(([v]) => v === atual) + d + abas.length) % abas.length; onAba(abas[i]![0]); (ref.current?.children[i] as HTMLElement | undefined)?.focus(); };
-  return (
+  return (<>
     <div className="abas" role="tablist" aria-label={rotulo} ref={ref} onKeyDown={(e) => { if (e.key === 'ArrowRight') andar(1); if (e.key === 'ArrowLeft') andar(-1); }}>
-      {abas.map(([v, t, n]) => <button key={v} type="button" role="tab" aria-selected={v === atual} tabIndex={v === atual ? 0 : -1} className="aba" onClick={() => onAba(v)}>{t}{n !== undefined && <span className="contador">{n}</span>}</button>)}
+      {abas.map(([v, t, n]) => <button key={v} type="button" role="tab" id={`${id}-${v}`} aria-controls={v === atual ? `${id}-painel` : undefined} aria-selected={v === atual} tabIndex={v === atual ? 0 : -1} className="aba" onClick={() => onAba(v)}>{t}{n !== undefined && <span className="contador">{n}</span>}</button>)}
     </div>
-  );
+    <div className="painel" role="tabpanel" id={`${id}-painel`} aria-labelledby={`${id}-${atual}`}>{children}</div>
+  </>);
 }
 export function Codigo({ titulo, texto }: { titulo: string; texto: string }) {
   return <figure className="bloco-codigo"><figcaption><span className="t-rotulo-m">{titulo}</span><Copiar texto={texto} /></figcaption><pre tabIndex={0} aria-label={titulo}>{texto}</pre></figure>;

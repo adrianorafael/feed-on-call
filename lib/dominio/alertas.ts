@@ -14,6 +14,8 @@ export function pararAvisos(e: Estado, a: Alerta): void {
 export function novoCiclo(a: Alerta, ctx: Contexto): void {
   Object.assign(a, {
     estado: 'disparado', ciclo: a.ciclo + 1, cicloInicioEm: iso(ctx.agora), pausadoDesde: null, adiadoAte: null,
+    // Relacionado não tem escalonamento próprio; sem soltar daqui, ninguém seria avisado.
+    principalId: null, silenciado: a.silenciado === 'regra' ? 'regra' : null, furaSilencio: false,
     responsavelId: null, assumidoEm: null, resolvidoEm: null, atualizadoEm: iso(ctx.agora),
   });
 }
@@ -23,7 +25,7 @@ export function assumir(e: Estado, a: Alerta, pessoaId: string, ctx: Contexto): 
   const troca = a.estado === 'em_atendimento' && a.responsavelId !== pessoaId;
   if (a.estado === 'em_atendimento' && !troca) return;
   pararAvisos(e, a);
-  Object.assign(a, { estado: 'em_atendimento', responsavelId: pessoaId, assumidoEm: a.assumidoEm ?? iso(ctx.agora), adiadoAte: null, pausadoDesde: null, atualizadoEm: iso(ctx.agora) });
+  Object.assign(a, { estado: 'em_atendimento', responsavelId: pessoaId, assumidoEm: a.assumidoEm ?? iso(ctx.agora), adiadoAte: null, pausadoDesde: null, silenciado: a.silenciado === 'regra' ? 'regra' : null, atualizadoEm: iso(ctx.agora) });
   registrar(e, ctx, a.id, 'assumido', troca ? `${nome} assumiu no lugar de quem estava.` : `${nome} assumiu o alerta.`, pessoaId);
   for (const r of relacionados(e, a)) if (r.estado === 'disparado') assumir(e, r, pessoaId, ctx);
 }
@@ -58,19 +60,43 @@ export function enfileirar(e: Estado, a: Alerta, status: 'disparado' | 'resolvid
   registrar(e, ctx, a.id, 'feedsm', status === 'disparado' ? 'Incidente pedido ao FeedSM.' : 'Resolução enviada ao FeedSM.', null);
 }
 
+/** O problema voltou: o FeedSM precisa de um disparo novo, com a mesma chave, para reabrir o incidente. */
+export function reabrirNoFeedsm(e: Estado, a: Alerta, ctx: Contexto): void {
+  if (!a.enviadoAoFeedsm || !e.config.feedsm.ativo) return;
+  a.enviadoAoFeedsm = false;
+  enfileirar(e, a, 'disparado', ctx);
+}
+
+/**
+ * Muda a prioridade. Se ela sobe e ninguém assumiu, o escalonamento recomeça:
+ * quem recebeu um aviso de urgência baixa, ou nenhum por causa do horário de
+ * silêncio, precisa receber o de agora (RF-A04). Relacionado que passa do
+ * principal ganha escalonamento próprio (RF-R05).
+ */
+export function mudarPrioridade(e: Estado, a: Alerta, nova: Prioridade, ctx: Contexto, texto: string): void {
+  const sobe = peso(nova) < peso(a.prioridade);
+  a.prioridade = nova;
+  a.atualizadoEm = iso(ctx.agora);
+  const principal = a.principalId ? e.alertas.find((x) => x.id === a.principalId) : undefined;
+  const recomeca = sobe && a.estado === 'disparado' && a.silenciado !== 'regra' && (!principal || peso(nova) < peso(principal.prioridade));
+  if (recomeca) { const fura = a.furaSilencio; pararAvisos(e, a); novoCiclo(a, ctx); a.furaSilencio = fura; }
+  registrar(e, ctx, a.id, 'prioridade', recomeca ? `${texto} O escalonamento recomeçou.` : texto);
+}
+
 export function criarAlerta(ctx: Contexto, dados: Partial<Alerta> & { titulo: string; prioridade: Prioridade }): Alerta {
   const em = iso(ctx.agora);
   return {
     id: ctx.id(), numero: ctx.numero(), descricao: '', estado: 'disparado', severidade: 'media', origemId: null, conector: 'manual', chave: '', link: '',
     recurso: '', servicoOrigem: '', ambiente: '', etiquetas: {}, servicoId: null, equipeId: null, politicaId: null, regraId: null, responsavelId: null,
     principalId: null, salaId: null, ciclo: 1, cicloInicioEm: em, pausadoDesde: null, silenciado: null, adiadoAte: null, ocorrencias: 1, ultimaOcorrenciaEm: em,
-    criadoEm: em, atualizadoEm: em, assumidoEm: null, resolvidoEm: null, incidente: null, enviadoAoFeedsm: false, ...dados,
+    criadoEm: em, atualizadoEm: em, assumidoEm: null, resolvidoEm: null, incidente: null, enviadoAoFeedsm: false, furaSilencio: false, ...dados,
   };
 }
 
 /** Por que o alerta está sem avisar, se estiver (RF-A09). */
 export function motivoDoSilencio(e: Estado, a: Alerta, agora: number): Alerta['silenciado'] {
   if (a.silenciado === 'regra') return 'regra';
+  if (a.furaSilencio) return null;
   const s = e.servicos.find((x) => x.id === a.servicoId);
   if (s?.manutencoes.some((m) => Date.parse(m.de) <= agora && agora < Date.parse(m.ate))) return 'manutencao';
   return e.config.silencioAte && agora < Date.parse(e.config.silencioAte) ? 'geral' : null;

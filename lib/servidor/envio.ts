@@ -18,6 +18,8 @@ export const SEGREDO_DO_MEIO: Record<Meio, string> = { voz: 'token', sms: 'token
 
 const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ');
 const slack = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** O cartão do Teams lê Markdown: sem isto, um título de fora viraria link. */
+const teams = (s: string) => s.replace(/\]\s*(?=[([])/g, '] ').replace(/</g, '‹');
 const JSON_CT = { 'content-type': 'application/json; charset=utf-8' };
 const emJson = (corpo: unknown, cabecalhos: Record<string, string> = {}): Pedido => ({ metodo: 'POST', cabecalhos: { ...JSON_CT, ...cabecalhos }, corpo: JSON.stringify(corpo) });
 const hostEh = (url: string, ...sufixos: string[]) => URL.canParse(url) && sufixos.some((s) => { const h = new URL(url).hostname; return h === s || h.endsWith(`.${s}`); });
@@ -57,7 +59,7 @@ export function montar(a: AvisoParaFora): { url: string; pedido: Pedido } | { er
       if (!hostEh(segredo, 'webhook.office.com', 'logic.azure.com', 'api.powerplatform.com', 'powerautomate.com')) return { erro: 'O endereço não é de um webhook do Teams ou do Power Automate.' };
       return { url: segredo, pedido: emJson({ type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null, content: {
         $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
-        body: [{ type: 'TextBlock', size: 'Medium', weight: 'Bolder', wrap: true, text: m.titulo }, { type: 'FactSet', facts: m.linhas.map(([title, value]) => ({ title, value })) }],
+        body: [{ type: 'TextBlock', size: 'Medium', weight: 'Bolder', wrap: true, text: teams(m.titulo) }, { type: 'FactSet', facts: m.linhas.map(([title, value]) => ({ title, value: teams(value) })) }],
         actions: [{ type: 'Action.OpenUrl', title: m.textoDoLink, url: m.link }],
       } }] }) };
     case 'webhook': {

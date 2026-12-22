@@ -55,7 +55,7 @@ class Memoria implements Dados {
     for (const [k, v] of this.origens) if (v.id === id) this.origens.delete(k);
     const o = this.estado.origens.find((x) => x.id === id)!;
     o.final = c.final;
-    this.origens.set(c.identificadorHash, { id, conector: o.conector, ativa: true, exigeToken: o.exigeToken, tokenHash: c.tokenHash, assinaturaCifrada: c.assinaturaCifrada });
+    this.origens.set(c.identificadorHash, { id, conector: o.conector, ativa: true, exigeToken: o.exigeToken, tokenHash: c.tokenHash, assinaturaCifrada: c.assinaturaCifrada, topico: null });
   }
   async segredoDoCanal(id: string) { return this.segredos.get(id) ?? null; }
   async gravarSegredoDoCanal(_: Ator, id: string, c: string) { this.segredos.set(id, c); }
@@ -64,6 +64,8 @@ class Memoria implements Dados {
   async dentroDoLimite(k: string, max: number) { const n = (this.usos.get(k) ?? 0) + 1; this.usos.set(k, n); return n <= max; }
   async primeiraVez() { return true; }
   async gravarAssinaturaDaOrigem() {}
+  async ultimoTique() { return null; }
+  async fixarTopicoDaOrigem(id: string, topico: string) { const o = [...this.origens.values()].find((x) => x.id === id)!; o.topico ??= topico; return o.topico === topico; }
 }
 
 let m: Memoria;
@@ -80,7 +82,7 @@ const criarOrigem = (conector: string, extra: Partial<OrigemAutenticavel> = {}) 
   m.estado.origens.push({ id, nome: conector, conector, ativa: true, servicoId: null, mapeamento: null, exigeToken: extra.exigeToken ?? true, temAssinatura: false, final: '', sinalDeVidaMin: null, ultimoSinalEm: null, recebidos: 0, criadaEm: new Date(T0).toISOString() });
   const identificador = segredoNovo();
   const token = segredoNovo();
-  m.origens.set(resumo(identificador), { id, conector, ativa: true, exigeToken: true, tokenHash: resumo(token), assinaturaCifrada: null, ...extra });
+  m.origens.set(resumo(identificador), { id, conector, ativa: true, exigeToken: true, tokenHash: resumo(token), assinaturaCifrada: null, topico: null, ...extra });
   return { id, identificador, token };
 };
 const post = (corpo: unknown, h: Record<string, string> = {}) => new Request('https://x.example/', { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: typeof corpo === 'string' || corpo instanceof Uint8Array ? (corpo as BodyInit) : JSON.stringify(corpo) });
@@ -160,8 +162,23 @@ describe('entrada', () => {
     m.quebrar = true;
     expect((await chamar(o, post(exemplo('proprio').disparado, { authorization: `Bearer ${o.token}` }))).status).toBe(503);
     m.usos.set(`entrada:${o.id}`, 300);
-    const r = await chamar(o, post({}));
+    const r = await chamar(o, post({}, { authorization: `Bearer ${o.token}` }));
     expect([r.status, r.headers.get('retry-after')]).toEqual([429, '60']);
+  });
+  it('quem só tem o endereço não gasta o limite da ferramenta', async () => {
+    const o = criarOrigem('proprio');
+    for (let i = 0; i < 310; i++) { await verificarEndereco(o.identificador, '', { dados: m }); await chamar(o, post({}, { 'x-forwarded-for': '203.0.113.9' })); }
+    expect((await chamar(o, post(exemplo('proprio').disparado, { authorization: `Bearer ${o.token}`, 'x-forwarded-for': '198.51.100.4' }))).status).toBe(200);
+  });
+  it('texto com NUL ou emoji no corte não impede a gravação', async () => {
+    const o = criarOrigem('proprio');
+    await chamar(o, post({ titulo: `${'a'.repeat(199)}😀 fim`, descricao: 'x\u0000y\ud83d', chave: 'k' }, { authorization: `Bearer ${o.token}` }));
+    const a = m.estado.alertas[0]!;
+    expect(a.titulo).toBe('a'.repeat(199));
+    expect(a.descricao).toBe('xy\ufffd');
+  });
+  it('Sentry sem segredo guardado é recusado', async () => {
+    expect((await chamar(criarOrigem('sentry', { exigeToken: false }), post(exemplo('sentry').disparado))).status).toBe(401);
   });
 });
 
@@ -194,6 +211,7 @@ describe('assinaturas', () => {
 
     const p = criarOrigem('proprio');
     await chamar(p, post(exemplo('proprio').disparado, { authorization: `Bearer ${p.token}` }));
+    m.estado.alertas[0]!.enviadoAoFeedsm = true;
     const o = comSegredo('feedsm', 'whsec_teste');
     const mandar = (tipo: string, numero: string, titulo: string, em = T0) => {
       const c = JSON.stringify({ id_evento: 'e', tipo, ocorrido_em: new Date(em).toISOString(), dados: { numero, titulo, prioridade: 'P2', url: `https://sm.example/incidentes/${numero}` } });
@@ -203,6 +221,14 @@ describe('assinaturas', () => {
     expect((await mandar('incidente.criado', 'INC0000009', 'ALR0000001 Nosso')).status).toBe(200);
     expect(m.estado.alertas[0]!.incidente).toEqual({ numero: 'INC0000009', url: 'https://sm.example/incidentes/INC0000009' });
     expect(m.estado.alertas).toHaveLength(1);
+
+    // Citar o alerta não fecha nem esconde nada.
+    m.estado.config.feedsm.resolverJunto = true;
+    await mandar('incidente.criado', 'INC0000077', 'ALR0000001 Outro assunto');
+    await mandar('incidente.criado', 'INC0000078', 'Caiu de novo, ver ALR0000001 ');
+    expect(m.estado.alertas).toHaveLength(3);
+    await mandar('incidente.resolvido', 'INC0000077', 'ALR0000001 Outro assunto');
+    expect(m.estado.alertas[0]!.estado).not.toBe('resolvido');
 
     await mandar('incidente.criado', 'INC0000010', 'VPN fora');
     m.agora += MINUTO;
@@ -222,12 +248,13 @@ afterAll(() => rmSync(pasta, { recursive: true, force: true }));
 
 describe('SNS', () => {
   const CERT = 'https://sns.us-east-1.amazonaws.com/SimpleNotificationService-teste.pem';
-  const assinado = (x: Record<string, unknown>, v = '2') => { const c = { ...x, MessageId: 'm', Timestamp: new Date().toISOString(), TopicArn: 'arn:aws:sns:us-east-1:1:t', SignatureVersion: v, SigningCertURL: CERT }; return { ...c, Signature: createSign(v === '2' ? 'RSA-SHA256' : 'RSA-SHA1').update(textoAssinado(c)).sign(privada, 'base64') }; };
+  const T = 'arn:aws:sns:us-east-1:1:t';
+  const assinado = (x: Record<string, unknown>, v = '2') => { const c = { MessageId: 'm', Timestamp: new Date().toISOString(), ...x, TopicArn: x.topico ?? T, SignatureVersion: v, SigningCertURL: CERT }; return { ...c, Signature: createSign(v === '2' ? 'RSA-SHA256' : 'RSA-SHA1').update(textoAssinado(c)).sign(privada, 'base64') }; };
   it('confere a assinatura 1 e 2, guarda o certificado e recusa mudança', async () => {
-    const o = criarOrigem('cloudwatch');
+    const o = criarOrigem('cloudwatch', { topico: T });
     m.agora = Date.now();
     const pedir = vi.fn(async (): Promise<RespostaExterna> => ({ ok: true, status: 200, corpo: certificado }));
-    const base = exemplo('cloudwatch').disparado as Record<string, unknown>;
+    const base = { ...(exemplo('cloudwatch').disparado as Record<string, unknown>), Timestamp: new Date().toISOString() };
     for (const v of ['1', '2']) expect((await chamar(o, post(assinado({ ...base, Type: 'Notification' }, v), { 'content-type': 'text/plain; charset=UTF-8' }), '', pedir)).status).toBe(200);
     expect(pedir).toHaveBeenCalledTimes(1);
     expect(m.estado.alertas).toHaveLength(1);
@@ -244,6 +271,12 @@ describe('SNS', () => {
     const s = (SubscribeURL: string) => assinado({ Type: 'SubscriptionConfirmation', Message: 'x', Token: 't', SubscribeURL });
     expect((await chamar(o, post(s('https://sns.us-east-1.amazonaws.com/?Action=ConfirmSubscription')), '', pedir)).status).toBe(200);
     expect((await chamar(o, post(s('https://interno.example/')), '', pedir)).status).toBe(502);
+    // Outra conta da AWS também assina certo: só o tópico confirmado passa, e mensagem velha não.
+    const aviso = { ...(exemplo('cloudwatch').disparado as Record<string, unknown>), Type: 'Notification', Timestamp: new Date().toISOString() };
+    expect((await chamar(o, post(assinado(aviso)), '', pedir)).status).toBe(200);
+    expect((await chamar(o, post(assinado({ ...aviso, topico: 'arn:aws:sns:us-east-1:9:x' })), '', pedir)).status).toBe(401);
+    expect((await chamar(o, post(assinado({ ...aviso, Timestamp: '2020-01-01T00:00:00Z' })), '', pedir)).status).toBe(401);
+    expect((await chamar(criarOrigem('cloudwatch'), post(assinado(aviso)), '', pedir)).status).toBe(401);
     expect(vistos.some((u) => u.includes('interno'))).toBe(false);
     expect(enderecoDoSns('https://sns.us-east-1.amazonaws.com:8443/')).toBeNull();
   });

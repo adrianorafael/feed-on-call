@@ -175,7 +175,7 @@ export function estadoDeExemplo(agora: number): Estado {
     if (!a) continue;
     a.ocorrencias = 1 + Math.floor(r() * r() * 24);
     if (r() < 0.35) passo(t + 2 * MINUTO, (c) => receber(e, cena[0], cena[1], [{ ...chave(cena, 1_000 + i), titulo: `${cena[2]} (réplica)` }], c));
-    correr(t + MINUTO, (v) => (r() < 0.05 ? 'O provedor não respondeu em 10 s.' : null));
+    correr(t + MINUTO, () => (r() < 0.05 ? 'O provedor não respondeu em 10 s.' : null));
     const demora = 1 + Math.floor(r() * r() * 26);
     for (let m = 3; m < demora; m += 4) correr(t + m * MINUTO);
     const quem = plantonista(t, a);

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run testes/unidade",
     "test:banco": "bash qa/banco/rodar.sh",
+    "test:instalacao": "bash qa/instalacao/rodar.sh",
     "test:telas": "node testes/telas/percurso.mjs",
     "scan": "bash scripts/scan/scan-secrets.sh && bash scripts/scan/scan-sql-injection.sh && bash scripts/scan/scan-linguagem.sh && bash scripts/scan/scan-doc-sync.sh"
   },

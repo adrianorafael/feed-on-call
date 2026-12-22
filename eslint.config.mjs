@@ -7,7 +7,7 @@ export default defineConfig([
   ...nextTs,
   globalIgnores(['.next/**', 'node_modules/**', 'next-env.d.ts']),
   { rules: { 'no-console': 'error' } },
-  { files: ['testes/telas/**', 'scripts/**', 'lib/registro.ts'], rules: { 'no-console': 'off' } },
+  { files: ['testes/telas/**', 'qa/instalacao/**', 'scripts/**', 'lib/registro.ts'], rules: { 'no-console': 'off' } },
   {
     files: ['lib/dominio/**'],
     rules: { 'no-restricted-imports': ['error', { patterns: [{ group: ['next', 'next/*', 'react', '@supabase/*', '@/lib/dados*', '@/lib/servidor*', '@/lib/env'], message: 'lib/dominio é puro: roda no navegador e no servidor.' }] }] },

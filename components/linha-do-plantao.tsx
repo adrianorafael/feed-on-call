@@ -40,9 +40,9 @@ export function LinhaDoPlantao({ escalas, substituicoes, dias, de, semNome }: { 
   const faixa = ALTURA + VAO + (lado || semNome ? 0 : 16);
   const topo = 26;
   const altura = topo + escalas.length * faixa;
-  const subs = substituicoes ?? estado.substituicoes;
+  const quadro = { pessoas: estado.pessoas, substituicoes: substituicoes ?? estado.substituicoes };
   const nome = (id: string) => estado.pessoas.find((p) => p.id === id)?.nome ?? '';
-  const linhas = escalas.map((e) => ({ e, t: juntar(trechos(e, subs, inicio, fim)) }));
+  const linhas = escalas.map((e) => ({ e, t: juntar(trechos(e, quadro, inicio, fim)) }));
   const cada = largura - lado < dias * 62 ? Math.ceil((dias * 62) / (largura - lado)) : 1;
   const agoraX = x(agora);
   return (

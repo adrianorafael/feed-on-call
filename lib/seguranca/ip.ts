@@ -1,23 +1,22 @@
-/** IP do cliente, só para chave de limite. Atrás da Vercel, os dois primeiros cabeçalhos são escritos por ela. Adaptado do FeedSM. */
+/** IP do cliente, só para chave de limite. Adaptado do FeedSM. */
 import { isIP } from 'node:net';
-
-const CABECALHOS = ['x-vercel-forwarded-for', 'x-real-ip', 'x-forwarded-for'] as const;
+import { env } from '@/lib/env';
 
 /** O mínimo de `Headers` que esta função lê. */
 export type LeitorDeCabecalhos = { get(nome: string): string | null };
 
 /**
- * Lê o IP do cliente.
+ * Lê o IP do cliente do cabeçalho que a hospedagem escreve. Sem um configurado,
+ * vale o último do `x-forwarded-for`: é o que o proxy da frente acrescentou, e
+ * os anteriores quem chama inventa.
  *
  * @param cabecalhos - Cabeçalhos da requisição (Request.headers ou headers() do Next).
+ * @param confiavel - Cabeçalho escrito pela hospedagem, ou null.
  * @returns O primeiro endereço válido e sem zona, ou null.
  */
-export function ipDoCliente(cabecalhos: LeitorDeCabecalhos): string | null {
-  for (const nome of CABECALHOS) {
-    const primeiro = cabecalhos.get(nome)?.split(',')[0]?.trim();
-    if (primeiro && !primeiro.includes('%') && isIP(primeiro) !== 0) return primeiro;
-  }
-  return null;
+export function ipDoCliente(cabecalhos: LeitorDeCabecalhos, confiavel: string | null = env.cabecalhoDoIp): string | null {
+  const ip = (confiavel ? cabecalhos.get(confiavel)?.split(',')[0] : cabecalhos.get('x-forwarded-for')?.split(',').at(-1))?.trim();
+  return ip && !ip.includes('%') && isIP(ip) !== 0 ? ip : null;
 }
 
 /**

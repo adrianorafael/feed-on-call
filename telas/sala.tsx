@@ -36,8 +36,9 @@ export function TelaDaSala({ id }: { id: string }) {
       {viva && !comandante && <Faixa tom="alerta" icone="atencao"><span>Ninguém comanda esta sala. Alguém precisa tomar as decisões.</span>{agir && <Botao onClick={() => void executar({ ...dono, comandanteId: eu.id }, 'Você comanda a sala.')}>Assumir o comando</Botao>}</Faixa>}
       <div className="duas">
         <div className="pilha">
-          <Abas rotulo="Partes da sala" atual={atual} onAba={setAba} abas={[['andamento', 'Andamento', s.notas.length], ['pos', 'Pós-incidente', s.acoes.length]]} />
+          <Abas rotulo="Partes da sala" atual={atual} onAba={setAba} abas={[['andamento', 'Andamento', s.notas.length], ['pos', 'Pós-incidente', s.acoes.length]]}>
           {atual === 'andamento' ? <Andamento sala={s} agir={agir} /> : <section className="cartao corpo" aria-label="Pós-incidente">{agir ? <PosIncidente sala={s} /> : <LerPosIncidente sala={s} />}</section>}
+          </Abas>
         </div>
         <aside className="pilha" aria-label="Resumo">
           <section className="cartao"><header><h2 className="t-titulo-4">Comandante</h2></header><div className="corpo linha">

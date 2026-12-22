@@ -71,6 +71,8 @@ export type Regra = {
 export type Sinal = {
   situacao: 'disparado' | 'resolvido';
   chave: string; titulo: string; descricao: string; severidade: Severidade; prioridade: Prioridade | null;
+  /** A ferramenta não disse a gravidade: vale o padrão do serviço (RF-R03). */
+  semSeveridade: boolean;
   recurso: string; servico: string; ambiente: string; link: string; ocorridoEm: string | null;
   etiquetas: Record<string, string>;
 };
@@ -104,6 +106,8 @@ export type Alerta = {
   adiadoAte: string | null; ocorrencias: number; ultimaOcorrenciaEm: string;
   criadoEm: string; atualizadoEm: string; assumidoEm: string | null; resolvidoEm: string | null;
   incidente: { numero: string; url: string } | null; enviadoAoFeedsm: boolean;
+  /** Uma pessoa mandou avisar mesmo em manutenção ou silêncio geral. Vale até o próximo ciclo. */
+  furaSilencio: boolean;
 };
 
 export type TipoDeEvento =

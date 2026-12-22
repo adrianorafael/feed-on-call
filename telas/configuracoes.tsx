@@ -20,8 +20,9 @@ export function Configuracoes() {
   return (
     <>
       <Cabecalho titulo="Configurações" sub="O que vale para toda a organização." />
-      <Abas rotulo="Configurações" atual={ver} onAba={(v) => ir({ ver: v === 'geral' ? '' : v }, true)} abas={[['geral', 'Geral'], ['pessoas', 'Pessoas', estado.pessoas.length]]} />
+      <Abas rotulo="Configurações" atual={ver} onAba={(v) => ir({ ver: v === 'geral' ? '' : v }, true)} abas={[['geral', 'Geral'], ['pessoas', 'Pessoas', estado.pessoas.length]]}>
       {ver === 'pessoas' ? <Pessoas /> : <div className="duas"><Geral /><div className="pilha"><Motor /><Silencio /><section className="cartao corpo pilha-p"><h2 className="t-titulo-4">Em outros lugares</h2><Link href="/integracoes?ver=saida">Canais de saída</Link><Link href="/integracoes?ver=feedsm">Integração com o FeedSM</Link><Link href="/meu-plantao">Seus contatos e avisos</Link></section></div></div>}
+      </Abas>
     </>
   );
 }

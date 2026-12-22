@@ -33,15 +33,25 @@ describe('segredos', () => {
   it('quem administra grava, o motor confere, e gravar de novo troca o endereço', async () => {
     const admin = atores['p-rafael']!;
     await dados.gravarCredenciaisDaOrigem(admin, 'o-grafana', c);
-    expect(await dados.origemPorIdentificador(h('a'))).toEqual({ id: 'o-grafana', conector: 'grafana', ativa: true, exigeToken: false, tokenHash: h('b'), assinaturaCifrada: 'cifrado' });
+    expect(await dados.origemPorIdentificador(h('a'))).toEqual({ id: 'o-grafana', conector: 'grafana', ativa: true, exigeToken: false, tokenHash: h('b'), assinaturaCifrada: 'cifrado', topico: null });
+    expect([await dados.fixarTopicoDaOrigem('o-grafana', 't1'), await dados.fixarTopicoDaOrigem('o-grafana', 't2'), await dados.fixarTopicoDaOrigem('o-grafana', 't1')]).toEqual([true, false, true]);
     await dados.gravarCredenciaisDaOrigem(admin, 'o-grafana', { ...c, identificadorHash: h('c'), assinaturaCifrada: null, final: 'WxYz' });
     expect(await dados.origemPorIdentificador(h('a'))).toBeNull();
-    expect((await dados.carregar(admin)).origens.find((o) => o.id === 'o-grafana')).toMatchObject({ final: 'WxYz', temAssinatura: false });
+    expect((await dados.carregar(admin)).origens.find((o) => o.id === 'o-grafana')).toMatchObject({ final: 'WxYz', temAssinatura: true });
+    expect(await dados.origemPorIdentificador(h('c'))).toMatchObject({ assinaturaCifrada: 'cifrado', topico: null });
     await dados.gravarSegredoDoCanal(admin, 'n-email', 'x1');
     expect(await dados.segredoDoCanal('n-email')).toBe('x1');
     expect(await dados.segredoDoCanal('n-sms')).toBeNull();
     await dados.gravarCredencialDoFeedsm(admin, 'x2');
     expect(await dados.credencialDoFeedsm()).toBe('x2');
+    // Mudar o caminho mantém o token; mudar o servidor o apaga.
+    const url = (v: string) => dados.transacionar(admin, (e) => { const f = e.config.feedsm; if (new URL(v).host !== new URL(f.url || 'https://x.example').host) f.temCredencial = false; f.url = v; return { estado: e, resultado: null }; });
+    await url('https://sm.example/a'); await dados.gravarCredencialDoFeedsm(admin, 'x3');
+    await url('https://sm.example/b');
+    expect(await dados.credencialDoFeedsm()).toBe('x3');
+    await url('https://outro.example/b');
+    expect(await dados.credencialDoFeedsm()).toBeNull();
+    expect(await dados.ultimoTique()).toEqual(expect.any(String));
   });
   it('quem não administra não grava', async () => {
     for (const id of ['p-debora', 'p-carla']) {

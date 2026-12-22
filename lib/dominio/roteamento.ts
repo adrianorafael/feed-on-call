@@ -4,29 +4,44 @@ import type { Condicao, Estado, Prioridade, Regra, Severidade, Sinal } from './t
 const LIMITE = 2_000;
 
 /**
- * Recusa repetição dentro de grupo repetido, `(a+)+`, e alternância repetida,
- * que levam o motor do JavaScript a tempo exponencial, e retrovisores.
+ * O motor do JavaScript não tem limite de tempo. Aceita só o que termina em
+ * poucos milissegundos com 300 caracteres: nada de repetição dentro de
+ * repetição, retrovisor ou olhar em volta, e poucas repetições no total.
  */
 export function expressaoSegura(fonte: string): string | null {
   if (fonte.length > 200) return 'Use até 200 caracteres.';
   try { new RegExp(fonte, 'iu'); } catch { return 'A expressão não é válida.'; }
-  if (/\\[1-9]|\(\?<?[=!]/.test(fonte)) return 'Retrovisor e olhar em volta não são aceitos.';
-  const pilha: boolean[] = [];
+  if (/\\[1-9k]|\(\?<?[=!]/.test(fonte)) return 'Retrovisor e olhar em volta não são aceitos.';
+  const pilha: { varia: boolean; opcoes: boolean }[] = [];
+  let abertas = 0; let curtas = 0; let gruposComOpcoes = 0;
+  /** Um grupo que casa de mais de um jeito não pode se repetir. */
+  let fechouVariando = false;
   for (let i = 0; i < fonte.length; i++) {
     const c = fonte[i]!;
+    const grupoAntes = fechouVariando;
+    fechouVariando = false;
     if (c === '\\') { i++; continue; }
-    if (c === '[') { while (i < fonte.length && fonte[i] !== ']') { if (fonte[i] === '\\') i++; i++; } continue; }
-    if (c === '(') pilha.push(false);
-    else if (c === '|' && pilha.length) pilha[pilha.length - 1] = true;
-    else if (c === '+' || c === '*' || c === '{') { if (pilha.length) pilha[pilha.length - 1] = true; }
-    else if (c === ')') {
-      const arriscado = pilha.pop() ?? false;
-      const depois = fonte[i + 1];
-      if (arriscado && (depois === '+' || depois === '*' || depois === '{')) return 'Repetição dentro de repetição não é aceita.';
-      if (arriscado && pilha.length) pilha[pilha.length - 1] = true;
+    if (c === '[') { i++; while (i < fonte.length && fonte[i] !== ']') { if (fonte[i] === '\\') i++; i++; } continue; }
+    if (c === '(') { pilha.push({ varia: false, opcoes: false }); if (fonte[i + 1] === '?') i++; continue; }
+    if (c === '|') { const g = pilha.at(-1); if (g) { g.varia = true; if (!g.opcoes) { g.opcoes = true; gruposComOpcoes++; } } continue; }
+    if (c === ')') { fechouVariando = pilha.pop()?.varia ?? false; const fora = pilha.at(-1); if (fechouVariando && fora) fora.varia = true; continue; }
+    if (c !== '*' && c !== '+' && c !== '?' && c !== '{') continue;
+    let exata = false; let curta = c === '?';
+    if (c === '{') {
+      const fim = fonte.indexOf('}', i);
+      const [de, ate] = fonte.slice(i + 1, fim).split(',');
+      exata = ate === undefined;
+      curta = !exata && ate !== '' && Number(ate) - Number(de) <= 3;
+      i = fim;
     }
+    if (grupoAntes && c !== '?') return 'Repetição dentro de repetição não é aceita.';
+    if (fonte[i + 1] === '?') i++;
+    if (exata) continue;
+    if (curta) curtas++; else abertas++;
+    const g = pilha.at(-1);
+    if (g) g.varia = true;
   }
-  if ((fonte.match(/[+*]/g) ?? []).length > 4) return 'Use no máximo quatro repetições.';
+  if (abertas > 2 || curtas > 3 || gruposComOpcoes > 3) return 'Use menos repetições: até duas sem limite, como .*, e três opcionais.';
   return null;
 }
 
@@ -47,7 +62,7 @@ export function condicaoCasa(s: Fonte, c: Condicao): boolean {
     case 'nao_contem': return !v.includes(alvo);
     case 'comeca': return v.startsWith(alvo);
     case 'existe': return v !== '';
-    case 'expressao': return expressaoSegura(c.valor) === null && new RegExp(c.valor, 'iu').test(v.slice(0, 500));
+    case 'expressao': return expressaoSegura(c.valor) === null && new RegExp(c.valor, 'iu').test(v.slice(0, 300));
   }
 }
 
@@ -77,7 +92,7 @@ export function rotear(estado: Estado, s: Sinal, ferramenta: string, origemId: s
   return {
     regra, servicoId: servico?.id ?? null, equipeId,
     politicaId: regra?.politicaId ?? servico?.politicaId ?? equipe?.politicaId ?? estado.config.politicaPadraoId,
-    prioridade: regra?.prioridade ?? s.prioridade ?? PRIORIDADE_DA_SEVERIDADE[s.severidade] ?? servico?.prioridadePadrao ?? 'P3',
+    prioridade: regra?.prioridade ?? s.prioridade ?? (s.semSeveridade ? servico?.prioridadePadrao : undefined) ?? PRIORIDADE_DA_SEVERIDADE[s.severidade],
     silenciar: regra?.silenciar ?? false, abrirIncidente: regra?.abrirIncidente ?? false,
   };
 }

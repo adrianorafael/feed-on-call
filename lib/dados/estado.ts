@@ -26,7 +26,7 @@ const MAPA = {
   canais: campos('id nome meio ativo equipeId temSegredo', '', 'config ultimoTeste'),
   salas: campos('id titulo estado link comandanteId criadaPorId resumo causa', 'criadaEm encerradaEm', 'notas acoes'),
   alertas: campos(
-    'id numero titulo descricao estado prioridade severidade origemId conector chave link recurso servicoOrigem ambiente servicoId equipeId politicaId regraId responsavelId principalId salaId ciclo silenciado ocorrencias enviadoAoFeedsm',
+    'id numero titulo descricao estado prioridade severidade origemId conector chave link recurso servicoOrigem ambiente servicoId equipeId politicaId regraId responsavelId principalId salaId ciclo silenciado ocorrencias enviadoAoFeedsm furaSilencio',
     'cicloInicioEm pausadoDesde adiadoAte ultimaOcorrenciaEm criadoEm atualizadoEm assumidoEm resolvidoEm', 'etiquetas incidente'),
   eventos: campos('id alertaId tipo autorId texto', 'em'),
   avisos: campos('id alertaId ciclo ordinal pessoaId canalId contatoId meio destino tentativa situacao erro', 'criadoEm enviarApos enviadoEm'),

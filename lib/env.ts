@@ -24,6 +24,8 @@ export const env = {
   dev: bruto.NODE_ENV === 'development',
   /** Endereço público, sem barra no fim. Na demonstração, um exemplo. */
   urlBase: (bruto.FEEDONCALL_URL || 'https://oncall.exemplo.com.br').replace(/\/+$/, ''),
+  /** Cabeçalho com o IP do cliente, escrito pela hospedagem. */
+  cabecalhoDoIp: bruto.FEEDONCALL_CABECALHO_IP || (bruto.VERCEL ? 'x-vercel-forwarded-for' : null),
   /** Origem do Supabase para a CSP; nula na demonstração. */
   supabase: bruto.FEEDONCALL_MODO === 'instalacao' ? bruto.NEXT_PUBLIC_SUPABASE_URL || null : null,
 };

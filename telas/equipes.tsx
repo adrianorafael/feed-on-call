@@ -22,7 +22,7 @@ export function Equipes() {
           <div className="tabela-caixa"><table className="tabela responsiva"><thead><tr><th>Equipe</th><th>Pessoas</th><th>De plantão agora</th><th>Escalonamento</th><th>Grupo no FeedSM</th></tr></thead>
             <tbody>{estado.equipes.map((q) => {
               const escalas = estado.escalas.filter((e) => e.equipeId === q.id);
-              const deles = [...new Set(escalas.flatMap((e) => plantaoEm(e, estado.substituicoes, agora)?.pessoaId ?? []))].map(nome);
+              const deles = [...new Set(escalas.flatMap((e) => plantaoEm(e, estado, agora)?.pessoaId ?? []))].map(nome);
               const politica = estado.politicas.find((p) => p.id === q.politicaId);
               return (
                 <tr key={q.id}>

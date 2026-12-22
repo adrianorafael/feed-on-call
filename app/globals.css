@@ -34,6 +34,10 @@
   .so-estreito { display: none !important; }
   kbd { white-space: nowrap; padding: 0 --spacing(1); border: 1px solid var(--color-borda-padrao); border-radius: var(--radius-p); background: var(--color-superficie-rebaixada); color: var(--color-texto-secundario); font-family: var(--font-mono); font-size: var(--text-xs); }
 
+  /* O FeedSM tira o anel do campo embutido e só o devolve dentro de .controle. Aqui ele também aparece solto. */
+  textarea.campo-embutido:focus-visible { outline: 2px solid var(--color-borda-foco); outline-offset: --spacing(2); }
+  .campo-embutido::placeholder { color: var(--color-texto-terciario); opacity: 1; }
+
   /* Página. */
   .topo { display: flex; align-items: flex-start; justify-content: space-between; gap: --spacing(3) --spacing(6); flex-wrap: wrap; }
   .topo > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: --spacing(1); }
@@ -90,6 +94,7 @@
   .filtros .campo.busca { flex: 1 1 --spacing(64); }
   button.aba { background: none; border-width: 0 0 1px; cursor: pointer; font-family: inherit; }
   button.aba[aria-selected="true"] { color: var(--color-texto-primario); border-bottom: 3px solid var(--color-marca-tinta); }
+  .painel { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
   .segmentos { display: inline-flex; border: 1px solid var(--color-borda-forte); border-radius: var(--radius-m); overflow: hidden; }
   .segmentos button { min-height: var(--densidade-controle-altura); padding: 0 --spacing(3); border: 0; border-left: 1px solid var(--color-borda-padrao); background: var(--color-superficie-elevada); color: var(--color-texto-secundario); font: inherit; font-weight: var(--font-weight-medio); cursor: pointer; }
   .segmentos button:first-child { border-left: 0; }
@@ -157,16 +162,17 @@
   .em-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(--spacing(36), 1fr)); gap: --spacing(3); align-items: end; }
   .recado { position: fixed; right: --spacing(6); bottom: --spacing(6); z-index: 60; display: flex; align-items: center; gap: --spacing(3); max-width: min(--spacing(110), calc(100vw - --spacing(8))); padding: --spacing(3) --spacing(4); border-radius: var(--radius-m); background: var(--color-superficie-inversa); color: var(--color-texto-inverso); box-shadow: var(--shadow-2); }
   .dialogo { margin: auto; max-height: calc(100dvh - --spacing(8)); overflow-y: auto; }
+  .dialogo h2:focus { outline: none; }
   .dialogo.largo { width: min(--spacing(200), calc(100vw - --spacing(8))); }
   .menu { position: relative; }
-  .menu > div { position: absolute; right: 0; top: calc(100% + --spacing(1)); z-index: 30; min-width: --spacing(60); padding: --spacing(1); background: var(--color-superficie-sobreposta); border: 1px solid var(--color-borda-padrao); border-radius: var(--radius-m); box-shadow: var(--shadow-2); }
-  .menu > div button { display: flex; align-items: center; gap: --spacing(2); width: 100%; min-height: --spacing(10); padding: 0 --spacing(3); border: 0; border-radius: var(--radius-p); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .menu > div { position: fixed; z-index: 30; min-width: --spacing(60); max-height: calc(100dvh - --spacing(4)); overflow-y: auto; padding: --spacing(1); background: var(--color-superficie-sobreposta); border: 1px solid var(--color-borda-padrao); border-radius: var(--radius-m); box-shadow: var(--shadow-2); }
+  .menu > div button { display: flex; align-items: center; gap: --spacing(2); width: 100%; min-height: max(--spacing(10), var(--densidade-controle-altura)); padding: 0 --spacing(3); border: 0; border-radius: var(--radius-p); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .menu > div button:hover, .menu > div button:focus-visible { background: var(--color-superficie-hover); }
   .responder { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: --spacing(8) --spacing(4); }
   .responder > main { width: 100%; max-width: var(--layout-modal-largura); display: flex; flex-direction: column; gap: --spacing(5); margin-top: --spacing(8); }
   .botao.enorme { min-height: --spacing(14); font-size: var(--text-lg); }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 1024px) and (not (pointer: coarse)) {
     [data-densidade="compacta"] .nav-item { min-height: --spacing(8); }
     [data-densidade="compacta"] .botao-icone { height: --spacing(8); min-width: --spacing(8); }
     [data-densidade="compacta"] .botao { min-width: 0; }
@@ -209,4 +215,9 @@
     .recado { right: --spacing(4); bottom: --spacing(4); }
     .indicadores strong { font-size: var(--text-xl); }
   }
+}
+
+/* Alvo de toque de 44 px. Fora das camadas, como a densidade do FeedSM. */
+@media (max-width: 1023px), (pointer: coarse) {
+  [data-densidade="compacta"] { --densidade-controle-altura: var(--layout-alvo-toque-minimo); }
 }

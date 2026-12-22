@@ -60,7 +60,7 @@ export function destinatarios(estado: Estado, alvos: Alvo[], t: number): Destina
     if (alvo.tipo === 'pessoa') pessoa(alvo.id, '');
     else if (alvo.tipo === 'escala') {
       const e = estado.escalas.find((x) => x.id === alvo.id);
-      const p = e && plantaoEm(e, estado.substituicoes, t);
+      const p = e && plantaoEm(e, estado, t);
       if (p) pessoa(p.pessoaId, e.nome);
     } else if (alvo.tipo === 'equipe') {
       const e = estado.equipes.find((x) => x.id === alvo.id);

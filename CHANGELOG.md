@@ -16,6 +16,23 @@ Formato do Keep a Changelog, versões pelo SemVer.
 - Incidentes no FeedSM, de ida e de volta.
 - Modo de demonstração, sem banco e sem credencial.
 
+### Corrigido antes de publicar
+
+- Motor parado não faz mais ninguém perder passo: o relógio dos alertas para junto.
+- Reabrir um relacionado, escalar durante silêncio e subir a prioridade agora avisam.
+- Pessoa desativada não aparece mais como cobertura, e a linha do tempo diz quando a pessoa não tem contato.
+- Pedido de ajuda que falha é repetido mesmo com alguém no alerta.
+- Turno de 24 horas e noite da hora repetida trocam certo no horário de verão.
+
+### Segurança
+
+- Regra pessoal repetida, emoji no contato ou caractere inválido num alerta não param mais o motor.
+- Um contato não cala mais o aviso de um colega.
+- CloudWatch só aceita o primeiro tópico confirmado e recusa mensagem velha. Sentry sem segredo é recusado. Incidente do FeedSM que só cita um alerta não o fecha.
+- Limites de entrada e de login por par, expressão regular com teto de repetições e intervalo entre chamados à mesma pessoa.
+- Mudar o servidor do FeedSM apaga o token guardado.
+- `/api/saude` responde 503 quando o motor para.
+
 ### Dependências
 
 - `@supabase/ssr` 0.12.7: sessão em cookie.

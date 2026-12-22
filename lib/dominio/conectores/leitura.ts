@@ -4,8 +4,18 @@ import type { Severidade, Sinal } from '../tipos';
 export type Objeto = Record<string, unknown>;
 export const objeto = (v: unknown): Objeto => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Objeto) : {});
 export const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** O Postgres recusa NUL e metade de emoji, e a recusa derrubaria a gravação inteira. */
+export const limpar = (v: string): string => v.replaceAll('\u0000', '').toWellFormed();
+/** Corta sem partir caractere. */
+export const cortar = (v: string, n: number): string => { const t = limpar(v); return t.length <= n ? t : t.slice(0, /[\uD800-\uDBFF]/.test(t[n - 1]!) ? n - 1 : n); };
+/** Limpa todo texto de um valor vindo de fora, chaves inclusive. */
+export function limparTudo(v: unknown): unknown {
+  if (typeof v === 'string') return limpar(v);
+  if (Array.isArray(v)) return v.map(limparTudo);
+  return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [limpar(k), limparTudo(x)])) : v;
+}
 export function texto(v: unknown): string {
-  if (typeof v === 'string') return v.trim();
+  if (typeof v === 'string') return limpar(v).trim();
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   return '';
 }
@@ -25,8 +35,8 @@ export function caminho(raiz: unknown, c: string): unknown {
 export function etiquetas(...fontes: unknown[]): Record<string, string> {
   const saida: Record<string, string> = {};
   const por = (k: string, v: string) => {
-    const chave = k.trim().slice(0, 100);
-    if (chave && chave !== '__proto__' && Object.keys(saida).length < 50) saida[chave] = v.trim().slice(0, 500);
+    const chave = cortar(k.trim(), 100);
+    if (chave && chave !== '__proto__' && Object.keys(saida).length < 50) saida[chave] = cortar(v.trim(), 500);
   };
   const par = (s: string) => { const i = s.search(/[:=]/); if (i > 0) por(s.slice(0, i), s.slice(i + 1)); else if (s.trim()) por(s, 'sim'); };
   for (const f of fontes) {
@@ -54,6 +64,9 @@ export function severidade(v: unknown, padrao: Severidade = 'media'): Severidade
   return SEVERIDADES.find(([r]) => r.test(s))?.[1] ?? padrao;
 }
 
+/** Como `severidade`, mas o vazio fica sem resposta, para o serviço decidir. */
+export const severidadeDita = (v: unknown): Severidade | undefined => (texto(v) ? severidade(v) : undefined);
+
 export function data(v: unknown): string | null {
   if (v === null || v === undefined || v === '') return null;
   let n: number;
@@ -74,11 +87,11 @@ export function link(...vs: unknown[]): string {
   return '';
 }
 
-export function sinal(s: Partial<Sinal> & { chave: string }): Sinal {
-  const corta = (v: string | undefined, n: number) => (v ?? '').slice(0, n);
+export function sinal(s: { [K in keyof Sinal]?: Sinal[K] | undefined } & { chave: string }): Sinal {
+  const corta = (v: string | undefined, n: number) => cortar(v ?? '', n);
   return {
     situacao: s.situacao ?? 'disparado', chave: corta(s.chave, 255), titulo: corta(s.titulo, 200) || 'Alerta sem título',
-    descricao: corta(s.descricao, 8_000), severidade: s.severidade ?? 'media', prioridade: s.prioridade ?? null,
+    descricao: corta(s.descricao, 8_000), severidade: s.severidade ?? 'media', semSeveridade: s.severidade === undefined && !s.prioridade, prioridade: s.prioridade ?? null,
     recurso: corta(s.recurso, 200), servico: corta(s.servico, 120), ambiente: corta(s.ambiente, 80), link: s.link ?? '',
     ocorridoEm: s.ocorridoEm ?? null, etiquetas: s.etiquetas ?? {},
   };

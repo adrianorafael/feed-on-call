@@ -22,7 +22,7 @@ A AAD da cifra leva o id do dono. Copiar o texto cifrado de uma linha para outra
 
 ## Entrar
 
-Código por e-mail, sem senha. A resposta é igual para e-mail conhecido e desconhecido, e o envio só acontece depois dela, para o tempo não denunciar quem existe. Limites em 15 minutos: 5 pedidos de código por e-mail e 20 por IP, 10 conferências por e-mail e 30 por IP. A volta depois de entrar só aceita caminho deste site.
+Código por e-mail, sem senha. A resposta é igual para e-mail conhecido e desconhecido, e o envio só acontece depois dela, para o tempo não denunciar quem existe. Limites em 15 minutos: 5 pedidos e 10 conferências para cada par de e-mail e IP, 30 por e-mail e 20 pedidos ou 30 conferências por IP. O limite curto é do par para um estranho não trancar a porta de alguém. Fora da Vercel, diga em `FEEDONCALL_CABECALHO_IP` que cabeçalho o seu proxy escreve. A volta depois de entrar só aceita caminho deste site.
 
 O modelo de e-mail do Supabase precisa mostrar `{{ .Token }}`. O padrão manda só um link.
 
@@ -44,7 +44,7 @@ O erro mostrado na tela traz o provedor e o código HTTP. O texto do provedor é
 
 ## Entrada
 
-Endereço de 32 bytes aleatórios, 404 igual para tudo o que não existe, 1 MB por corpo e 300 chamadas por minuto por origem. O certificado do SNS e a confirmação da inscrição só saem para `sns.<região>.amazonaws.com`.
+Endereço de 32 bytes aleatórios, 404 igual para tudo o que não existe, 1 MB por corpo e 300 chamadas aceitas por minuto por origem. Chamada sem credencial conta à parte, por IP, para quem só tem o endereço não calar a ferramenta. O certificado do SNS e a confirmação da inscrição só saem para `sns.<região>.amazonaws.com`.
 
 ## Registro
 
@@ -52,6 +52,9 @@ Uma linha JSON por fato, com códigos e identificadores internos. Corpo recebido
 
 ## Limites conhecidos
 
+- O contato de um colega aparece com máscara, mas o e-mail de cadastro aparece inteiro para todos da instalação.
+- Quem tem conta de responsável pode pôr número de qualquer país no próprio perfil. Limite os países na conta da Twilio.
+- O Supabase precisa exigir confirmação de e-mail. Deixe o login por senha desligado.
 - O endereço de entrada pode aparecer no registro de acesso da hospedagem. Por isso, prefira também o token ou a assinatura.
 - Um aviso entregue pelo provedor logo antes de o processo cair pode sair de novo. Entre avisar duas vezes e não avisar, escolhemos avisar.
 - Trocar `FEEDONCALL_CHAVE_CIFRA` exige gravar as credenciais de novo. Não há troca gradual de chave.

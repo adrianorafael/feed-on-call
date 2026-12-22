@@ -81,13 +81,13 @@ describe('tempo e escalas', () => {
     const k = e.escalas[1]!;
     const de = AGORA + 7 * MINUTO;
     e.substituicoes = [{ id: 's', escalaId: k.id, pessoaId: EU, de: iso(de), ate: iso(de + HORA), motivo: '', criadaPorId: EU, criadaEm: iso(AGORA) }];
-    expect(plantaoEm(k, e.substituicoes, de)?.pessoaId).toBe(EU);
-    const t = trechos(k, e.substituicoes, AGORA, AGORA + 3 * HORA);
+    expect(plantaoEm(k, e, de)?.pessoaId).toBe(EU);
+    const t = trechos(k, e, AGORA, AGORA + 3 * HORA);
     expect(t.map((x) => x.de)).toEqual([AGORA, de, de + HORA]);
   });
   it('trechos acham a troca exata em qualquer minuto', () => {
     const k = { id: 'x', nome: 'x', equipeId: 'q', fuso: SP, camadas: [camada({ trocaHora: '09:17' })] };
-    const t = trechos(k, [], Date.parse('2026-12-05T00:00:00Z'), Date.parse('2026-12-06T00:00:00Z'));
+    const t = trechos(k, { substituicoes: [], pessoas: [] }, Date.parse('2026-12-05T00:00:00Z'), Date.parse('2026-12-06T00:00:00Z'));
     expect(iso(t[1]!.de)).toBe('2026-12-05T12:17:00.000Z');
   });
 });
@@ -100,8 +100,12 @@ describe('roteamento', () => {
     expect(d.silenciar).toBe(true);
   });
   it('recusa expressão que pode travar o motor', () => {
-    for (const x of ['(a+)+$', '(a|a)*', '((ab)*c+)*', '(?=a)', '(', '(a{1,9})+']) expect(expressaoSegura(x), x).not.toBeNull();
-    for (const x of ['^srv-db-\\d+$', '(web|api)-[0-9]+', '[(+]a+']) expect(expressaoSegura(x), x).toBeNull();
+    for (const x of ['(a+)+$', '(a|a)*', '((ab)*c+)*', '(?=a)', '(', '(a{1,9})+', 'a?'.repeat(24), '.*a.*a.*b', '(a|a)'.repeat(4), 'a{0,200}b{0,200}c{0,200}', '(?<n>a)\\k<n>', '(a?){50}']) expect(expressaoSegura(x), x).not.toBeNull();
+    const pior = `${'a'.repeat(300)}`;
+    const t = performance.now();
+    for (const x of ['.*a.*b', '.*.*a?a?a?b', '(a|a)(a|a)(a|a).*.*b']) { expect(expressaoSegura(x), x).toBeNull(); new RegExp(x, 'iu').test(pior); }
+    expect(performance.now() - t).toBeLessThan(2_000);
+    for (const x of ['^srv-db-\\d+$', '(web|api)-[0-9]+', '[(+]a+', 'timeout|refused', '^(prod|hml)-.*-db\\d{2}$', '(?:erro)? 5\\d\\d']) expect(expressaoSegura(x), x).toBeNull();
   });
 });
 
@@ -272,4 +276,48 @@ it('reabrir é recusado quando o mesmo problema já está aberto', () => {
   e.alertas.push({ ...vivo, id: 'antigo', numero: 'ALR0009999', estado: 'resolvido' });
   const r = aplicar(e, { tipo: 'alerta.reabrir', id: 'antigo' }, { agora, atorId: EU, id: () => crypto.randomUUID(), numero: () => 'ALR0010000' });
   expect(r).toMatchObject({ ok: false, erro: expect.stringContaining(vivo.numero) });
+});
+
+describe('um cadastro ruim não para o plantão dos outros', () => {
+  const emAndamento = (mexer: (e: Estado) => void) => { const e = base(); mexer(e); mandar(e, 'k'); correr(e, AGORA); return e; };
+  const quem = () => { const e = emAndamento(() => {}); return e.pessoas.find((p) => p.id === e.avisos[0]!.pessoaId)!.id; };
+  it('regra repetida gera um aviso só, e o formulário recusa', () => {
+    const p = quem();
+    const e = emAndamento((x) => { const q = x.pessoas.find((y) => y.id === p)!; const c = q.contatos[0]!.id; q.regrasAlta = [{ aposMin: 0, contatoId: c }, { aposMin: 0, contatoId: c }]; });
+    expect(new Set(e.avisos.map((v) => v.id)).size).toBe(e.avisos.length);
+    const eu = e.pessoas.find((x) => x.id === EU)!;
+    const r = { aposMin: 0, contatoId: eu.contatos[0]!.id };
+    const { contatos, silencio, fuso } = eu;
+    expect(aplicar(e, { tipo: 'perfil.salvar', pessoaId: EU, dados: { contatos, silencio, fuso, regrasAlta: [r, r], regrasBaixa: [] } }, ctx(AGORA, EU)).ok).toBe(false);
+  });
+  it('o mesmo contato pode ser chamado de novo cinco minutos depois', () => {
+    const p = quem();
+    const e = emAndamento((x) => { const q = x.pessoas.find((y) => y.id === p)!; const c = q.contatos[0]!.id; q.regrasAlta = [{ aposMin: 0, contatoId: c }, { aposMin: 2, contatoId: c }]; });
+    correr(e, AGORA + 2 * MINUTO);
+    expect(e.avisos.filter((v) => v.pessoaId === p && v.tentativa === 1)).toHaveLength(2);
+  });
+  it('contato com o mesmo id do colega não cala o colega', () => {
+    const e = base();
+    const [a, b] = e.pessoas.filter((p) => p.ativa && p.contatos.length > 0);
+    b!.contatos = a!.contatos.map((c) => ({ ...c }));
+    b!.regrasAlta = a!.regrasAlta.map((r) => ({ ...r }));
+    e.politicas.forEach((x) => { x.passos = [{ esperaMin: 0, alvos: [{ tipo: 'pessoa', id: a!.id }, { tipo: 'pessoa', id: b!.id }] }]; });
+    mandar(e, 'k'); tique(e, ctx());
+    expect(e.avisos.some((v) => v.situacao === 'cancelado')).toBe(false);
+    expect(new Set(e.avisos.map((v) => v.pessoaId)).size).toBe(2);
+  });
+  it('chamar a mesma pessoa em seguida é recusado', () => {
+    const e = base(); mandar(e, 'k');
+    const alvo = e.pessoas.find((p) => p.id !== EU && p.ativa && p.contatos.length)!.id;
+    const c = { tipo: 'alerta.chamar', id: e.alertas[0]!.id, pessoaId: alvo };
+    const r = aplicar(e, c, ctx(AGORA, EU));
+    expect(r.ok && aplicar(r.estado, c, ctx(AGORA + MINUTO, EU)).ok).toBe(false);
+    expect(r.ok && aplicar(r.estado, c, ctx(AGORA + 6 * MINUTO, EU)).ok).toBe(true);
+  });
+  it('trocar o servidor do FeedSM solta o token guardado', () => {
+    const e = base(); e.config.feedsm.temCredencial = true;
+    const { organizacao, fuso, politicaPadraoId, reabrirEmMin, correlacaoMin, retencaoDias, feedsm: { ativo, prioridades, resolverJunto } } = e.config;
+    const r = aplicar(e, { tipo: 'config.salvar', dados: { organizacao, fuso, politicaPadraoId, reabrirEmMin, correlacaoMin, retencaoDias, feedsm: { ativo, prioridades, resolverJunto, url: 'https://outro.example/x' } } }, ctx(AGORA, EU));
+    expect(r.ok && r.estado.config.feedsm.temCredencial).toBe(false);
+  });
 });

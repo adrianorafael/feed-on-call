@@ -1,5 +1,6 @@
-/** Para o monitor externo: diz só se o serviço responde com o banco. O motivo fica no registro. */
+/** Para o monitor externo: banco no ar e motor rodando. Motor parado é ninguém avisado, então também é 503. */
 import { connection } from 'next/server';
+import { MINUTO } from '@/lib/dominio/tipos';
 import { env } from '@/lib/env';
 import { codigoDoErro, registro } from '@/lib/registro';
 
@@ -12,8 +13,8 @@ export async function GET(): Promise<Response> {
   try {
     const { dados } = await import('@/lib/dados');
     const tempo = new Promise<never>((_, r) => { relogio = setTimeout(() => r(new Error('tempo')), 5_000); });
-    // A leitura mais leve do contrato; o endereço é reservado e nunca existe.
-    await Promise.race([dados.emailAtivo('saude@feed-on-call.invalid'), tempo]); // scan-secrets:allow
+    const ultimo = await Promise.race([dados.ultimoTique(), tempo]);
+    if (ultimo && Date.now() - Date.parse(ultimo) > 5 * MINUTO) return responder({ situacao: 'motor_parado' }, 503);
     return responder({ situacao: 'ok' }, 200);
   } catch (e) {
     registro.erro('saude', { codigo: codigoDoErro(e) });

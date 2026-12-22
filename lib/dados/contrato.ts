@@ -13,6 +13,8 @@ export type OrigemAutenticavel = {
   tokenHash: string | null;
   /** Segredo de assinatura cifrado (AES-256-GCM, AAD `origem:<id>`). */
   assinaturaCifrada: string | null;
+  /** Tópico do SNS já confirmado, só no CloudWatch. */
+  topico: string | null;
 };
 
 export interface Dados {
@@ -33,6 +35,10 @@ export interface Dados {
   gravarCredenciaisDaOrigem(ator: Ator, origemId: string, c: { identificadorHash: string; tokenHash: string; assinaturaCifrada: string | null; final: string }): Promise<void>;
 
   /** Guarda só o segredo de assinatura. Endereço e token continuam valendo. */
+  /** Amarra a origem ao primeiro tópico do SNS confirmado. Falso quando já é de outro. */
+  fixarTopicoDaOrigem(origemId: string, topico: string): Promise<boolean>;
+  /** Quando o motor rodou pela última vez; nulo antes da primeira. */
+  ultimoTique(): Promise<string | null>;
   gravarAssinaturaDaOrigem(ator: Ator, origemId: string, assinaturaCifrada: string): Promise<void>;
 
   /** Segredos cifrados do canal, AAD `canal:<id>`. Só o motor lê. */

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { aberto } from '@/lib/dominio/tipos';
 import { usePlantao } from './plantao';
-import { Avatar, Botao, BotaoIcone, Icone, type NomeDoIcone } from './ui';
+import { Avatar, Botao, BotaoIcone, focarTitulo, Icone, type NomeDoIcone } from './ui';
 import { NovoAlerta } from '@/telas/novo-alerta';
 
 type Item = [href: string, texto: string, icone: NomeDoIcone, n?: number];
@@ -18,13 +18,15 @@ export function trocarTema() {
 }
 
 export function Moldura({ children }: { children: ReactNode }) {
-  const { estado, eu, demo, recado, avisar, servidor } = usePlantao();
+  const { estado, eu, demo, recado, avisar, servidor, pode } = usePlantao();
+  const abre = pode({ tipo: 'alerta.criar', titulo: '', descricao: '', servicoId: null, equipeId: null, prioridade: 'P2' });
   const caminho = usePathname();
   const router = useRouter();
   const [gaveta, setGaveta] = useState(false);
   const [novo, setNovo] = useState(false);
   const busca = useRef<HTMLInputElement>(null);
   const nav = useRef<HTMLElement>(null);
+  const botaoDoMenu = useRef<HTMLButtonElement>(null);
   const semDono = estado.alertas.filter((a) => a.estado === 'disparado' && !a.principalId && !a.silenciado).length;
   const grupos: Item[][] = [
     [['/', 'Agora', 'agora'], ['/alertas', 'Alertas', 'sirene', semDono], ['/salas', 'Salas de crise', 'mensagem', estado.salas.filter((s) => s.estado === 'aberta').length]],
@@ -39,16 +41,37 @@ export function Moldura({ children }: { children: ReactNode }) {
       if (e.key === 'Escape') setGaveta(false);
       const alvo = e.target as HTMLElement;
       if (e.ctrlKey || e.metaKey || e.altKey || alvo.closest('input, textarea, select, dialog, [contenteditable]')) return;
-      if (e.key === 'n') { e.preventDefault(); setNovo(true); }
+      if (e.key === 'n' && abre) { e.preventDefault(); setNovo(true); }
     };
     document.addEventListener('keydown', tecla);
     return () => document.removeEventListener('keydown', tecla);
+  }, [abre]);
+  useEffect(() => {
+    if (!gaveta) return;
+    const botao = botaoDoMenu.current;
+    const larga = matchMedia('(min-width: 1024px)');
+    const fechar = () => setGaveta(false);
+    nav.current?.querySelector('a')?.focus();
+    larga.addEventListener('change', fechar);
+    return () => { larga.removeEventListener('change', fechar); botao?.focus(); };
+  }, [gaveta]);
+  // Quem estava com o foco saiu da página (Assumir, trocar de tela): o foco vai para o título, e não se perde.
+  useEffect(() => {
+    let ultimo: Element | null = null;
+    const marcar = () => { ultimo = document.activeElement; };
+    const olhar = new MutationObserver(() => {
+      if (!ultimo || ultimo.isConnected) return;
+      if (document.activeElement === document.body) focarTitulo();
+      ultimo = document.activeElement === document.body ? ultimo : document.activeElement;
+    });
+    document.addEventListener('focusin', marcar); document.addEventListener('click', marcar, true);
+    olhar.observe(document.body, { childList: true, subtree: true });
+    return () => { document.removeEventListener('focusin', marcar); document.removeEventListener('click', marcar, true); olhar.disconnect(); };
   }, []);
-  useEffect(() => { if (gaveta) nav.current?.querySelector('a')?.focus(); }, [gaveta]);
 
   return (
     <div className="app">
-      <a href="#conteudo" className="visualmente-oculto focus:!not-sr-only">Ir para o conteúdo</a>
+      <a href="#conteudo" className="ir-para-conteudo" inert={gaveta}>Ir para o conteúdo</a>
       <nav className="nav" aria-label="Principal" data-aberta={gaveta ? 'sim' : 'nao'} ref={nav}>
         {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático; next/image injeta style e a CSP barra */}
         <Link href="/" className="marca" onClick={() => setGaveta(false)}><img src="/marca/logotipo-horizontal-negativo.svg" alt="Feed on-call, início" width="141" height="24" /></Link>
@@ -67,16 +90,16 @@ export function Moldura({ children }: { children: ReactNode }) {
         </div>
       </nav>
       {gaveta && <button type="button" className="veu" aria-label="Fechar o menu" onClick={() => setGaveta(false)} />}
-      <div className="min-w-0">
+      <div className="min-w-0" inert={gaveta}>
         {demo && <div className="faixa-demo"><Icone nome="info" tamanho={16} /><span>Demonstração com dados fictícios. Nenhum aviso sai de verdade e recarregar a página recomeça.</span></div>}
         <header className="barra">
-          <span className="so-estreito"><BotaoIcone icone="menu" rotulo="Abrir o menu" aria-expanded={gaveta} onClick={() => setGaveta(true)} /></span>
+          <span className="so-estreito"><BotaoIcone ref={botaoDoMenu} icone="menu" rotulo="Abrir o menu" aria-expanded={gaveta} onClick={() => setGaveta(true)} /></span>
           <form role="search" className="min-w-0" onSubmit={(e) => { e.preventDefault(); router.push(`/alertas?ver=todos&busca=${encodeURIComponent(busca.current?.value ?? '')}`); }}>
             <label className="controle"><Icone nome="busca" /><input ref={busca} type="search" name="busca" className="campo-embutido w-full" placeholder="Buscar alertas" aria-label="Buscar alertas" /><kbd className="so-largo">Ctrl K</kbd></label>
           </form>
           <div className="fim">
-            <span className="so-largo fila"><Botao tipo="primario" icone="novo" onClick={() => setNovo(true)}>Novo alerta</Botao><kbd aria-hidden="true">N</kbd></span>
-            <span className="so-estreito"><BotaoIcone icone="novo" rotulo="Novo alerta" onClick={() => setNovo(true)} /></span>
+            {abre && <><span className="so-largo fila"><Botao tipo="primario" icone="novo" onClick={() => setNovo(true)}>Novo alerta</Botao><kbd aria-hidden="true">N</kbd></span>
+            <span className="so-estreito"><BotaoIcone icone="novo" rotulo="Novo alerta" onClick={() => setNovo(true)} /></span></>}
             <BotaoIcone icone="lua" rotulo="Trocar entre claro e escuro" onClick={trocarTema} />
             <Link href="/ajuda" className="botao-icone" aria-label="Ajuda" title="Ajuda"><Icone nome="ajuda" /></Link>
           </div>

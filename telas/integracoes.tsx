@@ -29,8 +29,9 @@ export function Integracoes() {
   return (
     <>
       <Cabecalho titulo="Integrações" sub="De onde os alertas chegam e por onde os avisos saem.">{ver === 'entrada' && <BotaoLink tipo="primario" icone="novo" href="/integracoes?ver=catalogo">Conectar ferramenta</BotaoLink>}</Cabecalho>
-      <Abas rotulo="Integrações" atual={ver} onAba={(v) => ir({ ver: v === 'entrada' ? '' : v }, true)} abas={[['entrada', 'Entrada', estado.origens.length], ['catalogo', 'Catálogo', CATALOGO.length], ['saida', 'Canais de saída', estado.canais.length], ['feedsm', 'FeedSM']]} />
+      <Abas rotulo="Integrações" atual={ver} onAba={(v) => ir({ ver: v === 'entrada' ? '' : v }, true)} abas={[['entrada', 'Entrada', estado.origens.length], ['catalogo', 'Catálogo', CATALOGO.length], ['saida', 'Canais de saída', estado.canais.length], ['feedsm', 'FeedSM']]}>
       {ver === 'catalogo' ? <Catalogo /> : ver === 'saida' ? <Canais /> : ver === 'feedsm' ? <FeedSM /> : <Entrada />}
+      </Abas>
     </>
   );
 }

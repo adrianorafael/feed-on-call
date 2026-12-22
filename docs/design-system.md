@@ -55,9 +55,9 @@ Nas duas, o ponto Brasa da marca marca o agora. Fora delas e do item atual da na
 
 - Nenhum atributo `style`, porque a CSP bloqueia. Desenho com medida variável é SVG com atributos.
 - Nenhuma cor, espaço ou raio solto: só `var(--...)` e `--spacing(n)`.
-- Alvo de toque de 44 px abaixo de 1024 px. Densidade compacta acima disso.
+- Alvo de toque de 44 px abaixo de 1024 px e em tela de toque. Densidade compacta no resto.
 - Tabela vira lista abaixo de 768 px, com a classe `responsiva`.
-- Diálogo é `<dialog>` nativo: foco preso, Esc fecha, foco volta a quem abriu.
+- Diálogo é `<dialog>` nativo: foco preso, começa no primeiro campo, Esc fecha, foco volta a quem abriu. Se quem abriu sumiu, vai para o título.
 - Movimento só na gaveta e nos estados, e respeita `prefers-reduced-motion`.
 
 ## Atualizar a partir do FeedSM

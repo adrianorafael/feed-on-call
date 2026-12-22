@@ -3,8 +3,9 @@
  * `aplicar` serve à demonstração (navegador) e à instalação (servidor).
  */
 import { z } from 'zod';
-import { assumir, criarAlerta, enfileirar, novoCiclo, pararAvisos, registrar, resolver } from './alertas';
+import { assumir, criarAlerta, enfileirar, mudarPrioridade, novoCiclo, pararAvisos, reabrirNoFeedsm, registrar, resolver } from './alertas';
 import { CATALOGO } from './conectores/catalogo';
+import { limparTudo } from './conectores/leitura';
 import { plantaoEm } from './escalas';
 import { andamento } from './escalonamento';
 import { chaveDoAviso, contatosNoTempo, mascarar } from './motor';
@@ -37,8 +38,9 @@ const contato = z.object({ id, meio: z.enum(MEIOS_PESSOAIS), valor: z.string().t
   if (c.meio === 'telegram' && !/^-?\d{5,20}$/.test(c.valor)) ctx.addIssue({ code: 'custom', path: ['valor'], message: 'Use o número do chat, só com dígitos.' });
 });
 const regraPessoal = z.object({ aposMin: z.number().int().min(0).max(120), contatoId: id });
+const regrasPessoais = z.array(regraPessoal).max(10).refine((l) => new Set(l.map((r) => `${r.contatoId}+${r.aposMin}`)).size === l.length, 'Duas regras chamam o mesmo contato no mesmo minuto. Mude uma delas.');
 const perfil = z.object({
-  contatos: z.array(contato).max(10), regrasAlta: z.array(regraPessoal).max(10), regrasBaixa: z.array(regraPessoal).max(10),
+  contatos: z.array(contato).max(10), regrasAlta: regrasPessoais, regrasBaixa: regrasPessoais,
   silencio: z.object({ ativo: z.boolean(), de: hora, ate: hora, modo: z.enum(['segurar', 'baixa']) }), fuso,
 });
 
@@ -105,6 +107,9 @@ export const EsquemaComando = z.discriminatedUnion('tipo', [
 ]);
 export type Comando = z.input<typeof EsquemaComando>;
 export type Resultado = { ok: true; estado: Estado; id?: string } | { ok: false; erro: string; campos?: Record<string, string> };
+
+/** O token guardado é de um FeedSM: em outro servidor ele precisa ser colado de novo. */
+const hostDe = (url: string) => (URL.canParse(url) ? new URL(url).host : '');
 
 class Recusa extends Error {}
 const recusar = (m: string): never => { throw new Recusa(m); };
@@ -193,16 +198,15 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
       alertas(c.ids).filter(aberto).forEach((a) => {
         pararAvisos(e, a);
         Object.assign(a, { estado: 'adiado', adiadoAte: ate, principalId: null, atualizadoEm: iso(ctx.agora) });
-        registrar(e, ctx, a.id, 'adiado', `Adiado por ${c.minutos < 60 ? `${c.minutos} min` : `${Math.round(c.minutos / 60)} h`}. Depois disso, o escalonamento recomeça.`);
+        registrar(e, ctx, a.id, 'adiado', `Adiado por ${c.minutos < 60 ? `${c.minutos} min` : `${Math.floor(c.minutos / 60)} h${c.minutos % 60 ? ` ${c.minutos % 60} min` : ''}`}. Depois disso, o escalonamento recomeça.`);
       });
       return;
     }
     case 'alerta.escalar': {
       const a = vivo(c.id);
       if (a.estado !== 'disparado') { novoCiclo(a, ctx); registrar(e, ctx, a.id, 'reaberto', 'Devolvido ao escalonamento.'); }
-      if (a.silenciado === 'regra') a.silenciado = null;
-      a.principalId = null;
-      a.pausadoDesde = null;
+      if (a.pausadoDesde) a.cicloInicioEm = iso(Date.parse(a.cicloInicioEm) + ctx.agora - Date.parse(a.pausadoDesde));
+      Object.assign(a, { silenciado: null, principalId: null, pausadoDesde: null, furaSilencio: true });
       const prox = andamento(e, a, ctx.agora)?.proximo ?? recusar('Não há mais passos para adiantar. Chame uma pessoa.');
       if (prox.minuto > 0) a.cicloInicioEm = iso(ctx.agora - prox.minuto * MINUTO);
       registrar(e, ctx, a.id, 'escalado', `Passo ${prox.passo + 1} adiantado.`);
@@ -211,8 +215,13 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
     case 'alerta.chamar': {
       const a = vivo(c.id);
       const p = achar(e.pessoas, c.pessoaId, 'A pessoa');
+      if (!p.ativa) recusar(`${p.nome} está com o acesso desativado.`);
       const contatos = contatosNoTempo({ ...p, silencio: { ...p.silencio, ativo: false } }, a.prioridade, ctx.agora);
       if (contatos.length === 0) recusar(`${p.nome} não cadastrou contato.`);
+      const chamadas = e.avisos.filter((v) => v.pessoaId === p.id && v.ordinal >= 1_000 && ctx.agora - Date.parse(v.criadoEm) < 10 * MINUTO);
+      if (chamadas.some((v) => v.alertaId === a.id && ctx.agora - Date.parse(v.criadoEm) < 5 * MINUTO)) recusar(`${p.nome} já recebeu um pedido há menos de 5 minutos.`);
+      // Ligação custa dinheiro e a fila é a mesma dos avisos de verdade.
+      if (new Set(chamadas.map((v) => `${v.alertaId}.${v.ordinal}`)).size >= 5) recusar(`${p.nome} já recebeu 5 pedidos em 10 minutos.`);
       const n = e.avisos.filter((v) => v.alertaId === a.id && v.ordinal >= 1_000).length;
       for (const contatoUnico of new Map(contatos.map((x) => [x.contato.id, x.contato])).values()) {
         const v = { alertaId: a.id, ciclo: a.ciclo, ordinal: 1_000 + n, pessoaId: p.id, canalId: null, contatoId: contatoUnico.id, meio: contatoUnico.meio, destino: mascarar(contatoUnico.meio, contatoUnico.valor), tentativa: 1, situacao: 'pendente' as const, criadoEm: iso(ctx.agora), enviarApos: iso(ctx.agora), enviadoEm: null, erro: '' };
@@ -221,9 +230,9 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
       registrar(e, ctx, a.id, 'chamado', `Pedido de ajuda enviado a ${p.nome}.`);
       return;
     }
-    case 'alerta.prioridade': { const a = vivo(c.id); if (a.prioridade === c.prioridade) return; registrar(e, ctx, a.id, 'prioridade', `Prioridade mudou de ${a.prioridade} para ${c.prioridade}.`); a.prioridade = c.prioridade; a.atualizadoEm = iso(ctx.agora); return; }
+    case 'alerta.prioridade': { const a = vivo(c.id); if (a.prioridade === c.prioridade) return; mudarPrioridade(e, a, c.prioridade, ctx, `Prioridade mudou de ${a.prioridade} para ${c.prioridade}.`); return; }
     case 'alerta.anotar': achar(e.alertas, c.id, 'O alerta').atualizadoEm = iso(ctx.agora); registrar(e, ctx, c.id, 'nota', c.texto); return;
-    case 'alerta.reabrir': { const a = achar(e.alertas, c.id, 'O alerta'); if (a.estado === 'disparado') recusar('O alerta já está disparado.'); const outro = a.estado === 'resolvido' && e.alertas.find((x) => x.id !== a.id && aberto(x) && x.origemId === a.origemId && x.chave === a.chave); if (outro) recusar(`O mesmo problema já está aberto em ${outro.numero}.`); novoCiclo(a, ctx); registrar(e, ctx, a.id, 'reaberto', 'Reaberto. O escalonamento recomeçou.'); return; }
+    case 'alerta.reabrir': { const a = achar(e.alertas, c.id, 'O alerta'); if (a.estado === 'disparado') recusar('O alerta já está disparado.'); const outro = a.estado === 'resolvido' && e.alertas.find((x) => x.id !== a.id && aberto(x) && x.origemId === a.origemId && x.chave === a.chave); if (outro) recusar(`O mesmo problema já está aberto em ${outro.numero}.`); if (a.estado === 'resolvido') reabrirNoFeedsm(e, a, ctx); novoCiclo(a, ctx); Object.assign(a, { silenciado: null, furaSilencio: true }); registrar(e, ctx, a.id, 'reaberto', 'Reaberto. O escalonamento recomeçou.'); return; }
     case 'alerta.separar': { const a = vivo(c.id); a.principalId = null; if (a.estado === 'disparado') a.cicloInicioEm = iso(ctx.agora); registrar(e, ctx, a.id, 'agrupado', 'Separado do alerta principal. Tem escalonamento próprio agora.'); return; }
     case 'alerta.incidente': {
       const a = vivo(c.id);
@@ -245,11 +254,11 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
     case 'sala.posIncidente': Object.assign(sala(c.id), { resumo: c.resumo, causa: c.causa, acoes: c.acoes }); return;
     case 'plantao.assumir': {
       const k = achar(e.escalas, c.escalaId, 'A escala');
-      if (plantaoEm(k, e.substituicoes, ctx.agora)?.pessoaId === eu) recusar('Você já está de plantão nesta escala.');
+      if (plantaoEm(k, e, ctx.agora)?.pessoaId === eu) recusar('Você já está de plantão nesta escala.');
       e.substituicoes.push({ id: ctx.id(), escalaId: k.id, pessoaId: eu, de: iso(ctx.agora), ate: iso(ctx.agora + c.horas * HORA), motivo: 'Assumiu o plantão', criadaPorId: eu, criadaEm: iso(ctx.agora) });
       return;
     }
-    case 'substituicao.criar': achar(e.escalas, c.escalaId, 'A escala'); achar(e.pessoas, c.pessoaId, 'A pessoa'); e.substituicoes.push({ id: ctx.id(), escalaId: c.escalaId, pessoaId: c.pessoaId, de: c.de, ate: c.ate, motivo: c.motivo, criadaPorId: eu, criadaEm: iso(ctx.agora) }); return;
+    case 'substituicao.criar': achar(e.escalas, c.escalaId, 'A escala'); if (!achar(e.pessoas, c.pessoaId, 'A pessoa').ativa) recusar('Escolha uma pessoa com acesso ativo.'); e.substituicoes.push({ id: ctx.id(), escalaId: c.escalaId, pessoaId: c.pessoaId, de: c.de, ate: c.ate, motivo: c.motivo, criadaPorId: eu, criadaEm: iso(ctx.agora) }); return;
     case 'substituicao.excluir': e.substituicoes = e.substituicoes.filter((x) => x.id !== c.id); return;
     case 'perfil.salvar': {
       const ids = new Set(c.dados.contatos.map((x) => x.id));
@@ -274,7 +283,7 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
       if (c.colecao === 'escala') e.substituicoes = e.substituicoes.filter((x) => x.escalaId !== c.id);
       return;
     }
-    case 'config.salvar': e.config = { ...e.config, ...c.dados, feedsm: { ...e.config.feedsm, ...c.dados.feedsm } }; return;
+    case 'config.salvar': e.config = { ...e.config, ...c.dados, feedsm: { ...e.config.feedsm, ...c.dados.feedsm, temCredencial: e.config.feedsm.temCredencial && hostDe(c.dados.feedsm.url) === hostDe(e.config.feedsm.url) } }; return;
     case 'pessoa.salvar': {
       const outra = e.pessoas.find((p) => p.email.toLowerCase() === c.dados.email && p.id !== c.dados.id);
       if (outra) recusar(`${outra.nome} já usa este e-mail.`);
@@ -303,7 +312,7 @@ function executar(e: Estado, c: z.output<typeof EsquemaComando>, ctx: Contexto):
  * @returns O estado novo, ou a frase que a tela mostra.
  */
 export function aplicar(estado: Estado, comando: unknown, ctx: Contexto): Resultado {
-  const v = EsquemaComando.safeParse(comando);
+  const v = EsquemaComando.safeParse(limparTudo(comando));
   if (!v.success) {
     const campos: Record<string, string> = {};
     for (const i of v.error.issues) campos[i.path.filter((x) => x !== 'dados').join('.')] ??= i.message;

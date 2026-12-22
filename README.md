@@ -38,6 +38,7 @@ Só confie no plantão depois do passo 6 com um telefone de verdade.
 |---|---|
 | `npm test` | Regras, entrada, assinaturas, motor e envios |
 | `npm run test:banco` | Migrações do zero, RLS e concorrência num Postgres local temporário |
+| `npm run test:instalacao` | A instalação de ponta a ponta, com banco, login, três papéis e motor, sem serviço externo |
 | `npm run build && npm run test:telas` | Todas as telas em 1280 e 360 px, claro e escuro, com a CSP bloqueando |
 | `npm run lint` e `npm run typecheck` | Camadas e tipos |
 | `npm run scan` | Segredo, SQL montado à mão, linguagem e documentação |

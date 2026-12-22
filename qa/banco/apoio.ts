@@ -24,6 +24,8 @@ export function ambiente(caso: string) {
 export async function semear(dono: postgres.Sql, agora: number): Promise<{ estado: Estado; atores: Record<string, Pessoa> }> {
   const estado = estadoDeExemplo(agora);
   await dono.begin(async (tx) => { await gravarDiferenca(tx, await lerEstado(tx, 'tudo'), estado); });
+  // O gatilho solta a credencial quando o servidor do FeedSM muda, e a semente acabou de mudá-lo.
+  await dono`update oncall.config set feedsm_tem_credencial = ${estado.config.feedsm.temCredencial}`;
   await dono`select setval('oncall.numero_do_alerta', ${Math.max(...estado.alertas.map((a) => Number(a.numero.slice(3))))})`;
   const atores: Record<string, Pessoa> = {};
   const { dados } = await import('@/lib/dados');

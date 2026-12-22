@@ -33,11 +33,14 @@ export const dados: Dados = {
   emailAtivo: (email) => comoAtor(MOTOR, 'leitura', async (tx) => (await tx`select 1 from oncall.pessoas where ativa and lower(email) = lower(${email.trim()}::text)`).count > 0),
 
   origemPorIdentificador: (hash) => comoAtor(MOTOR, 'leitura', async (tx) => (await tx<OrigemAutenticavel[]>`
-    select o.id, o.conector, o.ativa, o.exige_token as "exigeToken", s.token_hash as "tokenHash", s.assinatura_cifrada as "assinaturaCifrada"
+    select o.id, o.conector, o.ativa, o.exige_token as "exigeToken", s.token_hash as "tokenHash", s.assinatura_cifrada as "assinaturaCifrada", s.topico
       from oncall.segredos_da_origem s join oncall.origens o on o.id = s.origem_id where s.identificador_hash = ${hash}`)[0] ?? null),
   gravarCredenciaisDaOrigem: (ator, id, c) => comoAtor(ator, 'escrita', async (tx) => { await tx`select oncall.gravar_credenciais_da_origem(${id}, ${c.identificadorHash}, ${c.tokenHash}, ${c.assinaturaCifrada}, ${c.final})`; }),
 
   gravarAssinaturaDaOrigem: (ator, id, cifrada) => comoAtor(ator, 'escrita', async (tx) => { await tx`select oncall.gravar_assinatura_da_origem(${id}, ${cifrada})`; }),
+
+  fixarTopicoDaOrigem: (id, topico) => comoAtor(MOTOR, 'escrita', async (tx) => (await tx`update oncall.segredos_da_origem set topico = ${topico} where origem_id = ${id} and (topico is null or topico = ${topico})`).count > 0),
+  ultimoTique: () => comoAtor(MOTOR, 'leitura', async (tx) => (await tx<{ em: Date | null }[]>`select ultimo_em as em from oncall.pulso`)[0]?.em?.toISOString() ?? null),
 
   segredoDoCanal: (id) => comoAtor(MOTOR, 'leitura', async (tx) => (await tx<{ cifrado: string }[]>`select cifrado from oncall.segredos_do_canal where canal_id = ${id}`)[0]?.cifrado ?? null),
   gravarSegredoDoCanal: (ator, id, cifrado) => comoAtor(ator, 'escrita', async (tx) => { await tx`select oncall.gravar_segredo_do_canal(${id}, ${cifrado})`; }),

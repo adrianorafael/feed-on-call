@@ -15,22 +15,23 @@ export function Agora() {
   const abertos = estado.alertas.filter((a) => aberto(a) && !a.principalId);
   const ordem = (a: Alerta, b: Alerta) => peso(a.prioridade) - peso(b.prioridade) || a.criadoEm.localeCompare(b.criadoEm);
   const semDono = abertos.filter((a) => a.estado === 'disparado' && !a.silenciado).sort(ordem);
+  const calados = abertos.filter((a) => a.estado === 'disparado' && a.silenciado && a.silenciado !== 'regra').sort(ordem);
   const cuidando = abertos.filter((a) => a.estado === 'em_atendimento').sort(ordem);
   const r = relatorio(estado, agora, 7, null);
-  const minhas = estado.escalas.filter((e) => agoraEDepois(e, estado.substituicoes, agora).atual?.plantao?.pessoaId === eu.id);
+  const minhas = estado.escalas.filter((e) => agoraEDepois(e, estado, agora).atual?.plantao?.pessoaId === eu.id);
   const motorParado = !estado.pulso.ultimoEm || agora - Date.parse(estado.pulso.ultimoEm) > 4 * 60_000;
   const servico = (a: Alerta) => estado.servicos.find((s) => s.id === a.servicoId)?.nome ?? 'Sem serviço';
   return (
     <>
-      <Cabecalho titulo={semDono.length ? `${plural(semDono.length, 'alerta espera', 'alertas esperam')} alguém` : 'Tudo sob controle'} sub={`${diaLongo(agora, eu.fuso)}, ${horaDe(agora, eu.fuso)}. ${minhas.length ? `Você está de plantão em ${minhas.map((e) => e.nome).join(' e ')}.` : 'Você não está de plantão agora.'}`} />
+      <Cabecalho titulo={semDono.length ? `${plural(semDono.length, 'alerta espera', 'alertas esperam')} alguém` : calados.length ? `${plural(calados.length, 'alerta', 'alertas')} em silêncio` : 'Tudo sob controle'} sub={`${diaLongo(agora, eu.fuso)}, ${horaDe(agora, eu.fuso)}. ${minhas.length ? `Você está de plantão em ${minhas.map((e) => e.nome).join(' e ')}.` : 'Você não está de plantão agora.'}`} />
       {motorParado && <div className="faixa tom-critico" role="alert"><Icone nome="erro" /><p><strong className="font-seminegrito">O motor de avisos está parado.</strong> Ninguém recebe alerta até ele voltar. Confira o agendamento em Configurações.</p></div>}
 
       <div className="duas">
         <div className="pilha">
           <section className="cartao" aria-labelledby="sem-dono">
-            <header><h2 id="sem-dono" className="t-titulo-4">Sem dono</h2><Link href="/alertas?ver=sem-dono">Ver na lista</Link></header>
-            {semDono.length === 0 ? <Vazio icone="ok" titulo="Nenhum alerta esperando"><p className="sec">Quando um chegar, ele aparece aqui com quem será avisado.</p></Vazio> : (
-              <ul className="lista">{semDono.map((a) => (
+            <header><h2 id="sem-dono" className="t-titulo-4">Sem dono</h2><Link href={semDono.length ? '/alertas?ver=sem-dono' : '/alertas'}>Ver na lista</Link></header>
+            {semDono.length + calados.length === 0 ? <Vazio icone="ok" titulo="Nenhum alerta esperando"><p className="sec">Quando um chegar, ele aparece aqui com quem será avisado.</p></Vazio> : (
+              <ul className="lista">{[...semDono, ...calados].map((a) => (
                 <li key={a.id} className="linha quebravel">
                   <PrioridadeEtiqueta p={a.prioridade} curta />
                   <div className="cresce"><Link href={`/alertas/${a.numero}`} className="titulo-link">{a.titulo}</Link><p className="t-legenda sec">{servico(a)}, {haQuanto(a.criadoEm, agora)}{a.ocorrencias > 1 ? `, ${a.ocorrencias} ocorrências` : ''}</p></div>
@@ -78,7 +79,7 @@ export function Agora() {
 function DePlantao({ escala }: { escala: Escala }) {
   const { estado, eu, agora, pode } = usePlantao();
   const [aberta, setAberta] = useState(false);
-  const { atual, proximo } = agoraEDepois(escala, estado.substituicoes, agora);
+  const { atual, proximo } = agoraEDepois(escala, estado, agora);
   const nome = (id?: string) => estado.pessoas.find((p) => p.id === id)?.nome ?? '';
   const quem = atual?.plantao;
   return (

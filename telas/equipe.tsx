@@ -18,7 +18,7 @@ export function TelaDaEquipe({ id }: { id: string }) {
   const escalas = estado.escalas.filter((e) => e.equipeId === id);
   const servicos = estado.servicos.filter((s) => s.equipeId === id);
   const alertas = estado.alertas.filter((a) => a.equipeId === id && aberto(a) && !a.principalId).sort((a, b) => peso(a.prioridade) - peso(b.prioridade));
-  const deles = new Set(escalas.map((e) => plantaoEm(e, estado.substituicoes, agora)?.pessoaId));
+  const deles = new Set(escalas.map((e) => plantaoEm(e, estado, agora)?.pessoaId));
   const politica = estado.politicas.find((p) => p.id === q.politicaId) ?? estado.politicas.find((p) => p.id === estado.config.politicaPadraoId);
   const nao = motivo({ tipo: 'equipe.salvar', dados: q });
   return (

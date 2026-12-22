@@ -40,6 +40,9 @@ async function chaveDe(url: string, agora: number, pedir: Pedir): Promise<KeyObj
 
 export async function conferirSns(corpo: unknown, agora: number, pedir: Pedir): Promise<boolean> {
   const m = objeto(corpo);
+  // A AWS insiste por até uma hora; mensagem mais velha que isso é repetição.
+  const idade = agora - Date.parse(texto(m.Timestamp));
+  if (!(idade < 2 * 3_600_000 && idade > -15 * 60_000)) return false;
   const algoritmo = texto(m.SignatureVersion) === '2' ? 'RSA-SHA256' : texto(m.SignatureVersion) === '1' ? 'RSA-SHA1' : null;
   const base = textoAssinado(m);
   if (!algoritmo || !base || !texto(m.Signature)) return false;

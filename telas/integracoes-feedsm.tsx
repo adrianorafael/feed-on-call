@@ -49,7 +49,7 @@ export function FeedSM() {
               <p className="ajuda">As outras podem ser abertas à mão, no alerta, ou por uma regra.</p>
             </fieldset>
             <Marcar rotulo="Avisar o FeedSM quando o alerta for resolvido" marcado={f.r.resolverJunto} onValor={(resolverJunto) => f.mudar({ resolverJunto })} ajuda="Sem isto, quem atende encerra o incidente no FeedSM." />
-            <div><Botao tipo="primario" type="submit" carregando={f.enviando}>Salvar</Botao></div>
+            {mexe && <div><Botao tipo="primario" type="submit" carregando={f.enviando}>Salvar</Botao></div>}
           </fieldset>
         </form>
         {mexe && <form className="cartao" noValidate onSubmit={(e) => { e.preventDefault(); void guardar(); }}>

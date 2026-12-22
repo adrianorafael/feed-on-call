@@ -15,11 +15,15 @@ export const MUITAS = 'Muitas tentativas. Espere 15 minutos e tente de novo.';
 
 export type DepsDoLogin = { dados: Dados; ip: string; enviarCodigo: (email: string) => Promise<void>; depois: (f: () => Promise<void>) => void; conferirCodigo: (email: string, codigo: string) => Promise<string | null>; desfazer: () => Promise<void> };
 
+/** O limite curto é do par e-mail e IP, para um estranho não trancar a porta de alguém; o do e-mail sozinho é mais folgado. */
+const porEmail = async (d: DepsDoLogin, passo: string, email: string, maximo: number) =>
+  (await d.dados.dentroDoLimite(`${passo}:${resumo(email)}:${d.ip}`, maximo, JANELA)) && (await d.dados.dentroDoLimite(`${passo}:${resumo(email)}`, 30, JANELA));
+
 export async function pedirCodigo(bruto: unknown, d: DepsDoLogin): Promise<EstadoDoLogin> {
   const e = Email.safeParse(bruto);
   if (!e.success) return { passo: 'email', email: typeof bruto === 'string' ? bruto.slice(0, 254) : '', erro: 'Confira o e-mail.' };
   const email = e.data;
-  const cabe = (await d.dados.dentroDoLimite(`codigo:ip:${d.ip}`, 20, JANELA)) && (await d.dados.dentroDoLimite(`codigo:${resumo(email)}`, 5, JANELA));
+  const cabe = (await d.dados.dentroDoLimite(`codigo:ip:${d.ip}`, 20, JANELA)) && (await porEmail(d, 'codigo', email, 5));
   if (!cabe) return { passo: 'email', email, erro: MUITAS };
   d.depois(async () => { if (await d.dados.emailAtivo(email)) await d.enviarCodigo(email); });
   return { passo: 'codigo', email, erro: '' };
@@ -32,7 +36,7 @@ export async function entrarComCodigo(brutoEmail: unknown, brutoCodigo: unknown,
   const volta = (erro: string): EstadoDoLogin => ({ passo: 'codigo', email: e.data, erro });
   const c = Codigo.safeParse(brutoCodigo);
   if (!c.success) return volta('O código tem só números. Confira no e-mail.');
-  const cabe = (await d.dados.dentroDoLimite(`conferir:ip:${d.ip}`, 30, JANELA)) && (await d.dados.dentroDoLimite(`conferir:${resumo(e.data)}`, 10, JANELA));
+  const cabe = (await d.dados.dentroDoLimite(`conferir:ip:${d.ip}`, 30, JANELA)) && (await porEmail(d, 'conferir', e.data, 10));
   if (!cabe) return volta(MUITAS);
   const usuarioId = await d.conferirCodigo(e.data, c.data);
   const errado = 'Código errado ou vencido. Peça outro se precisar.';

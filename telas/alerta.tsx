@@ -61,7 +61,7 @@ export function TelaDoAlerta({ numero }: { numero: string }) {
       <div className="duas">
         <div className="pilha">
           {a.descricao && <section className="cartao" aria-label="Descrição"><p className="corpo quebra linhas">{a.descricao}</p>{a.link && <p className="corpo border-t border-borda-sutil !py-2"><a href={a.link} target="_blank" rel="noreferrer" className="link-texto gap-1">Abrir em {nomeDoConector(a.conector)}<Icone nome="fora" tamanho={16} /></a></p>}</section>}
-          <Abas rotulo="Partes do alerta" atual={aba} onAba={setAba} abas={[['atividade', 'Atividade'], ['avisos', 'Avisos', avisos.length], ['relacionados', 'Relacionados', filhos.length], ['dados', 'Dados recebidos']]} />
+          <Abas rotulo="Partes do alerta" atual={aba} onAba={setAba} abas={[['atividade', 'Atividade'], ['avisos', 'Avisos', avisos.length], ['relacionados', 'Relacionados', filhos.length], ['dados', 'Dados recebidos']]}>
           {aba === 'atividade' && <Atividade alerta={a} />}
           {aba === 'avisos' && <div className="cartao">{avisos.length === 0 ? <Vazio icone="sino" titulo="Nenhum aviso ainda"><p className="sec">Os avisos aparecem aqui assim que o primeiro passo rodar.</p></Vazio> : (
             <div className="tabela-caixa"><table className="tabela responsiva"><thead><tr><th>Quem</th><th>Meio</th><th>Situação</th><th>Passo</th><th>Hora</th></tr></thead><tbody>
@@ -75,6 +75,7 @@ export function TelaDoAlerta({ numero }: { numero: string }) {
           {aba === 'dados' && <div className="cartao corpo pilha"><dl className="definicoes">
             {([['Ferramenta', nomeDoConector(a.conector)], ['Origem', estado.origens.find((o) => o.id === a.origemId)?.nome ?? 'Nenhuma'], ['Serviço informado', a.servicoOrigem || 'Não veio'], ['Ambiente', a.ambiente || 'Não veio'], ['Severidade informada', a.severidade], ['Chave de deduplicação', a.chave]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="quebra">{v}</dd></div>)}
           </dl>{Object.keys(a.etiquetas).length > 0 && <div className="pilha-p"><h3 className="t-legenda sec">Etiquetas</h3><div className="fila flex-wrap">{Object.entries(a.etiquetas).map(([k, v]) => <span key={k} className="chip"><span className="sec">{k}</span> {v}</span>)}</div></div>}</div>}
+          </Abas>
         </div>
         <aside className="pilha" aria-label="Resumo">
           <section className="cartao"><header><h2 className="t-titulo-4">Escalonamento</h2>{politica && <Link href="/escalonamento" className="t-legenda">{politica.nome}</Link>}</header><div className="corpo pilha-p">

@@ -18,7 +18,7 @@ export function Salas() {
       <Cabecalho titulo="Salas de crise" sub="Um lugar para coordenar quando o problema envolve mais de uma pessoa.">
         {pode({ tipo: 'sala.abrir', titulo: '', link: '', alertaIds: [] }) && <Botao tipo="primario" icone="novo" onClick={() => setNova(true)}>Abrir sala</Botao>}
       </Cabecalho>
-      <Abas rotulo="Situação" atual={aba} onAba={setAba} abas={[['aberta', 'Abertas', n('aberta')], ['encerrada', 'Encerradas', n('encerrada')]]} />
+      <Abas rotulo="Situação" atual={aba} onAba={setAba} abas={[['aberta', 'Abertas', n('aberta')], ['encerrada', 'Encerradas', n('encerrada')]]}>
       <section className="cartao" aria-label="Lista de salas">
         {lista.length === 0 ? <Vazio icone="mensagem" titulo={aba === 'aberta' ? 'Nenhuma sala aberta' : 'Nenhuma sala encerrada'}><p className="sec">{aba === 'aberta' ? 'Abra uma aqui ou pelo menu de um alerta.' : 'Salas encerradas guardam o resumo e as ações do incidente.'}</p></Vazio> : (
           <ul className="lista">{lista.map((s) => {
@@ -35,6 +35,7 @@ export function Salas() {
               </li>);
           })}</ul>)}
       </section>
+      </Abas>
       {nova && <AbrirSala aoFechar={() => setNova(false)} />}
     </>
   );

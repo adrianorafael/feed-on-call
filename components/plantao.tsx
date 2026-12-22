@@ -43,7 +43,7 @@ function contexto(e: Estado, agora: number, atorId: string | null): Contexto {
   return { agora, atorId, id: novoId, numero: () => `ALR${String(++n).padStart(7, '0')}` };
 }
 
-export function ProvedorPlantao({ inicial, euId, agoraInicial, demo, urlBase, servidor, children }: {
+export function ProvedorPlantao({ inicial, euId, agoraInicial, demo, urlBase, servidor: acoes, children }: {
   inicial: Estado; euId: string; agoraInicial: number; demo: boolean; urlBase: string; servidor: AcoesDoServidor | null; children: ReactNode;
 }) {
   const router = useRouter();
@@ -54,6 +54,13 @@ export function ProvedorPlantao({ inicial, euId, agoraInicial, demo, urlBase, se
   const atual = useRef(estado);
   const relogio = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => { atual.current = estado; }, [estado]);
+
+  // Credencial e teste gravam por fora de `executar`: sem recarregar, a tela mostraria o estado antigo até o próximo ciclo.
+  const servidor = useMemo<AcoesDoServidor | null>(() => {
+    if (!acoes) return null;
+    const eRecarrega = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => { const r = await f(...a); router.refresh(); return r; };
+    return { ...acoes, credenciais: eRecarrega(acoes.credenciais), segredoDoCanal: eRecarrega(acoes.segredoDoCanal), testarCanal: eRecarrega(acoes.testarCanal), credencialDoFeedsm: eRecarrega(acoes.credencialDoFeedsm) };
+  }, [acoes, router]);
 
   const gravar = useCallback((e: Estado) => { atual.current = e; setLocal(e); setAgora(Date.now()); }, []);
   const avisar = useCallback((t: string) => { setRecado(t); clearTimeout(relogio.current); relogio.current = setTimeout(() => setRecado(''), 6_000); }, []);

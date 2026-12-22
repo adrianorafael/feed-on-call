@@ -17,7 +17,7 @@ export function MeuPlantao() {
   const { estado, eu, agora, pode } = usePlantao();
   const [troca, setTroca] = useState<{ escala: Escala; de: number; ate: number } | null>(null);
   const minhas = estado.escalas.filter((e) => e.camadas.some((c) => c.participantes.includes(eu.id)) || estado.substituicoes.some((s) => s.escalaId === e.id && s.pessoaId === eu.id && Date.parse(s.ate) > agora));
-  const turnos = minhas.flatMap((e) => trechos(e, estado.substituicoes, agora, agora + 30 * DIA).filter((t) => t.plantao?.pessoaId === eu.id).map((t) => ({ ...t, escala: e }))).sort((a, b) => a.de - b.de);
+  const turnos = minhas.flatMap((e) => trechos(e, estado, agora, agora + 30 * DIA).filter((t) => t.plantao?.pessoaId === eu.id).map((t) => ({ ...t, escala: e }))).sort((a, b) => a.de - b.de);
   const ja = turnos.filter((t) => t.de <= agora);
   const proximo = turnos.find((t) => t.de > agora);
   return (
@@ -83,6 +83,13 @@ function Perfil() {
   );
 }
 
+/** O primeiro contato ainda sem regra; se todos têm, o primeiro de novo, 5 minutos depois da última. */
+function proximaRegra(regras: RegraPessoal[], contatos: Contato[]): RegraPessoal {
+  const ultimo = Math.max(0, ...regras.map((r) => r.aposMin));
+  const livre = contatos.find((c) => !regras.some((r) => r.contatoId === c.id));
+  return livre ? { aposMin: ultimo, contatoId: livre.id } : { aposMin: Math.min(120, ultimo + 5), contatoId: contatos[0]!.id };
+}
+
 function Regras({ titulo, regras, contatos, mudar }: { titulo: string; regras: RegraPessoal[]; contatos: Contato[]; mudar: (r: RegraPessoal[]) => void }) {
   const nomes = contatos.map((c) => [c.id, `${NOME_DO_MEIO[c.meio]}${c.rotulo && c.rotulo !== NOME_DO_MEIO[c.meio] ? `, ${c.rotulo}` : ''}`] as const);
   return (
@@ -94,7 +101,7 @@ function Regras({ titulo, regras, contatos, mudar }: { titulo: string; regras: R
           <Selecao classe="flex-1 min-w-0" rotulo="Avisar por" opcoes={nomes} value={r.contatoId} onValor={(contatoId) => mudar(naPosicao(regras, i, { contatoId }))} />
           <BotaoIcone icone="fechar" rotulo={`Remover a regra ${i + 1} de ${titulo}`} onClick={() => mudar(semPosicao(regras, i))} />
         </div>))}
-      {contatos.length > 0 && <div><Botao icone="novo" disabled={regras.length >= 10} onClick={() => mudar([...regras, { aposMin: regras.at(-1)?.aposMin ?? 0, contatoId: contatos[0]!.id }])}>Acrescentar</Botao></div>}
+      {contatos.length > 0 && <div><Botao icone="novo" disabled={regras.length >= 10} onClick={() => mudar([...regras, proximaRegra(regras, contatos)])}>Acrescentar</Botao></div>}
     </fieldset>
   );
 }

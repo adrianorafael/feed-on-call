@@ -10,6 +10,7 @@
 | 4. Contato alheio não é lido | `qa/banco/rls.test.ts` |
 | 5. Token errado, corpo grande e assinatura velha recusados | `testes/unidade/servidor.test.ts` |
 | 6. Sem rolagem horizontal e sem violação de CSP | `testes/telas/percurso.mjs` |
+| Instalação inteira: login, três papéis, cadastros, alerta, motor, link do aviso e saída | `qa/instalacao/percurso.mjs` |
 
 ## À mão, numa instalação de homologação
 

@@ -66,8 +66,8 @@ export async function rodarMotor(d: DepsDoMotor): Promise<ResumoDoMotor> {
     });
     const { ativo, url } = e.config.feedsm;
     const remessas: Remessa[] = ativo && url ? e.envios.filter((v) => v.situacao === 'pendente' && Date.parse(v.proximaEm) <= ctx.agora
-      // A resolução espera o disparo do mesmo alerta chegar.
-      && !(v.status === 'resolvido' && e.envios.some((x) => x.alertaId === v.alertaId && x.status === 'disparado' && x.situacao === 'pendente')))
+      // Um de cada vez, na ordem: abrir, resolver e reabrir fora de ordem deixaria o incidente errado.
+      && e.envios.find((x) => x.alertaId === v.alertaId && x.situacao === 'pendente') === v)
       .slice(0, AO_MESMO_TEMPO).flatMap((v) => {
         const a = e.alertas.find((x) => x.id === v.alertaId);
         if (!a) { v.situacao = 'falhou'; v.erro = 'O alerta saiu da retenção.'; return []; }

@@ -73,9 +73,9 @@ Prioridades iguais às do FeedSM: P1 Crítica, P2 Alta, P3 Média, P4 Baixa.
 
 - **RF-R01.** Regras em ordem, a primeira que casa vence. Condições sobre título, descrição, recurso, serviço, ambiente, severidade, ferramenta, origem e etiquetas.
 - **RF-R02.** A regra pode definir serviço, equipe, política, prioridade, silenciar e abrir incidente no FeedSM.
-- **RF-R03.** Prioridade: regra, depois a informada pela ferramenta, depois a severidade, depois o padrão do serviço.
+- **RF-R03.** Prioridade: regra, depois a informada pela ferramenta, depois a severidade, depois o padrão do serviço, quando a ferramenta não diz a gravidade. A mesma chave que volta mais grave sobe a prioridade; ela nunca desce sozinha.
 - **RF-R04.** Expressão regular com repetição aninhada é recusada no cadastro, e o texto comparado tem no máximo 2.000 caracteres.
-- **RF-R05.** Correlação: alerta novo do mesmo serviço, dentro da janela configurada (padrão 10 min), entra como relacionado do que já está aberto e não aciona ninguém de novo. Se for mais grave que o principal, aciona mesmo assim.
+- **RF-R05.** Correlação: alerta novo do mesmo serviço, dentro da janela configurada (padrão 10 min), entra como relacionado do que já está aberto e não aciona ninguém de novo. Se for mais grave que o principal, aciona mesmo assim, inclusive quando fica mais grave depois.
 - **RF-R06.** O testador mostra que regra casa, que serviço, equipe, política e prioridade resultam.
 
 ### 5.3 Plantão (RF-P)
@@ -84,19 +84,19 @@ Prioridades iguais às do FeedSM: P1 Crítica, P2 Alta, P3 Média, P4 Baixa.
 - **RF-P02.** Substituição vence toda camada. Entre duas, vale a mais recente.
 - **RF-P03.** Mudança de horário de verão respeita a hora local da troca.
 - **RF-P04.** "Assumir plantão" cria uma substituição por 1, 4, 8 ou 12 horas.
-- **RF-P05.** Buraco na escala aparece na linha do plantão e na prontidão da equipe.
+- **RF-P05.** Pessoa desativada não conta como cobertura. Buraco na escala aparece na linha do plantão e na prontidão da equipe.
 
 ### 5.4 Escalonamento e avisos (RF-A)
 
 - **RF-A01.** Política com até 10 passos, espera entre eles, repetição de até 5 vezes. Alvos: escala, pessoa, equipe ou canal.
 - **RF-A02.** Quem está de plantão é decidido no instante do passo, não no do alerta.
 - **RF-A03.** Cada pessoa define a própria sequência de contatos para urgência alta (P1 e P2) e baixa (P3 e P4). Sem sequência, vale todo contato na hora.
-- **RF-A04.** Horário de silêncio por pessoa: segura ou usa a sequência de urgência baixa. P1 nunca espera.
+- **RF-A04.** Horário de silêncio por pessoa: segura ou usa a sequência de urgência baixa. P1 nunca espera. Se a prioridade sobe e ninguém assumiu, o escalonamento recomeça.
 - **RF-A05.** Cada aviso tem chave única (alerta, ciclo, passo, pessoa, meio, tentativa). Rodar o motor duas vezes não avisa duas vezes.
 - **RF-A06.** Falha repete até 3 vezes. Aviso preso há mais de 3 minutos conta como falha.
 - **RF-A07.** Meios: SMS, voz e WhatsApp (Twilio), Telegram, e-mail (Resend), push (IFTTT), Slack, Teams e webhook.
 - **RF-A08.** O aviso traz um link assinado para assumir sem login. O link abre uma página; só o botão assume. Vale 24 horas e só para aquele alerta, ciclo e pessoa.
-- **RF-A09.** Manutenção do serviço e silêncio geral param o relógio do escalonamento, que continua de onde parou.
+- **RF-A09.** Manutenção do serviço e silêncio geral param o relógio do escalonamento, que continua de onde parou. Vale o mesmo se o motor ficar mais de 10 minutos sem rodar. "Escalar agora" e "Reabrir" avisam mesmo em silêncio.
 
 ### 5.5 Resposta (RF-S)
 
@@ -111,7 +111,7 @@ Prioridades iguais às do FeedSM: P1 Crítica, P2 Alta, P3 Média, P4 Baixa.
 - **RF-F03.** O que dispara o envio: prioridade escolhida nas configurações, regra de roteamento ou botão no alerta.
 - **RF-F04.** Entrada pelo webhook de saída do FeedSM, com `X-FeedSM-Assinatura` conferida e recusa de relógio com mais de 5 minutos.
 - **RF-F05.** Falha no FeedSM nunca atrasa o plantão: fila própria, com novas tentativas.
-- **RF-F06.** Alerta originado no FeedSM não volta para o FeedSM.
+- **RF-F06.** Alerta originado no FeedSM não volta para o FeedSM. Alerta reaberto manda um disparo novo, e o FeedSM reabre o incidente ou cria outro.
 
 ### 5.7 Telas (RF-T)
 

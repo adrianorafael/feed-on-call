@@ -69,7 +69,7 @@ export function Alertas() {
   return (
     <>
       <Cabecalho titulo="Alertas" sub={<span className="so-largo"><kbd>J</kbd> e <kbd>K</kbd> andam pela lista, <kbd>X</kbd> marca, <kbd>R</kbd> resolve e <kbd>Enter</kbd> abre.</span>} />
-      <Abas rotulo="Situação" atual={ver} onAba={(v) => filtrar({ ver: v === 'abertos' ? '' : v })} abas={[['abertos', 'Abertos', n('abertos')], ['sem-dono', 'Sem dono', n('sem-dono')], ['meus', 'Meus', n('meus')], ['adiados', 'Adiados', n('adiados')], ['resolvidos', 'Resolvidos', n('resolvidos')], ['todos', 'Todos']]} />
+      <Abas rotulo="Situação" atual={ver} onAba={(v) => filtrar({ ver: v === 'abertos' ? '' : v })} abas={[['abertos', 'Abertos', n('abertos')], ['sem-dono', 'Sem dono', n('sem-dono')], ['meus', 'Meus', n('meus')], ['adiados', 'Adiados', n('adiados')], ['resolvidos', 'Resolvidos', n('resolvidos')], ['todos', 'Todos']]}>
       <div className="filtros">
         <Texto key={busca} rotulo="Buscar" classe="busca" type="search" defaultValue={busca} placeholder="Número, título, recurso ou etiqueta" onValor={() => {}} onBlur={(e) => { if (e.target.value !== busca) filtrar({ busca: e.target.value }); }} onKeyDown={(e) => { if (e.key === 'Enter') filtrar({ busca: e.currentTarget.value }); }} />
         <Selecao rotulo="Equipe" vazio="Todas" opcoes={estado.equipes.map((x) => [x.id, x.nome])} value={equipe} onValor={(v) => filtrar({ equipe: v })} />
@@ -103,6 +103,7 @@ export function Alertas() {
           </table></div>)}
         {lista.length > 0 && <div className="corpo fila justify-between flex-wrap border-t border-borda-sutil"><span className="t-legenda sec">Mostrando {visiveis.length} de {lista.length}</span>{visiveis.length < lista.length && <Botao onClick={() => setLimite((l) => l + PAGINA)}>Carregar mais</Botao>}</div>}
       </section>
+      </Abas>
       {dialogo?.tipo === 'resolver' && <DialogoResolver alertas={dialogo.alertas} aoFechar={() => { setDialogo(null); setMarcados(new Set()); }} />}
       {dialogo?.tipo === 'adiar' && <DialogoAdiar alertas={dialogo.alertas} aoFechar={() => { setDialogo(null); setMarcados(new Set()); }} />}
     </>

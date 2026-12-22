@@ -3,9 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { usos } from '@/lib/dominio/comandos';
-import { trechos, type Trecho } from '@/lib/dominio/escalas';
+import { trechos, type Quadro, type Trecho } from '@/lib/dominio/escalas';
 import { dataDe, diaDe, instante, local, minutos } from '@/lib/dominio/tempo';
-import { DIA, iso, type Escala, type Substituicao } from '@/lib/dominio/tipos';
+import { DIA, iso, type Escala } from '@/lib/dominio/tipos';
 import { usePlantao } from './plantao';
 import { Botao, Dialogo, Faixa, Icone } from './ui';
 
@@ -43,8 +43,8 @@ export function ErroGeral({ erros }: { erros: Record<string, string> }) {
 /** Diz por que a pessoa não pode mexer aqui. */
 export const SoLeitura = ({ motivo }: { motivo: string | null }) => (motivo ? <p className="t-legenda sec">{motivo}</p> : null);
 
-export function buracos(e: Escala, subs: Substituicao[], agora: number, dias = 14): Trecho[] {
-  return trechos(e, subs, agora, agora + dias * DIA).filter((t) => !t.plantao);
+export function buracos(e: Escala, q: Quadro, agora: number, dias = 14): Trecho[] {
+  return trechos(e, q, agora, agora + dias * DIA).filter((t) => !t.plantao);
 }
 
 /** Entre ISO em UTC e o campo datetime-local no fuso da pessoa. */

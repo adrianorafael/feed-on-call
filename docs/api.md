@@ -24,10 +24,10 @@ Algumas ferramentas assinam a chamada:
 
 | Ferramenta | Como conferimos |
 | --- | --- |
-| Sentry | `Sentry-Hook-Signature`, HMAC-SHA256 do corpo. Com o segredo cadastrado, chamada sem assinatura é recusada |
+| Sentry | `Sentry-Hook-Signature`, HMAC-SHA256 do corpo. Chamada sem assinatura é recusada, e sem segredo guardado também, a não ser que a origem exija token |
 | Grafana | `X-Grafana-Alerting-Signature`. Para assinar também a hora, use o nome `X-Grafana-Alerting-Timestamp` no ponto de contato. Sem assinatura, vale o token |
 | FeedSM | `X-FeedSM-Assinatura` e `X-FeedSM-Timestamp`. Sempre obrigatória |
-| CloudWatch | Assinatura RSA do SNS, versão 1 ou 2. A inscrição do tópico é confirmada sozinha |
+| CloudWatch | Assinatura RSA do SNS, versão 1 ou 2. O primeiro tópico inscrito é confirmado sozinho e vira o único aceito; para trocar de tópico, gere outro endereço. Mensagem com mais de 2 horas é recusada |
 
 Hora com mais de 5 minutos de diferença é recusada.
 
@@ -110,4 +110,4 @@ O canal do tipo webhook manda um POST com `versao`, `id`, `titulo`, `link` e `da
 
 ## Saúde
 
-`GET /api/saude` responde 200 com `{"situacao": "ok"}` ou 503 com `{"situacao": "indisponivel"}`. O motivo fica só no registro. Ela confere o banco e não confere se o agendador está rodando: isso aparece na tela Agora.
+`GET /api/saude` responde 200 com `{"situacao": "ok"}` ou 503 com `{"situacao": "indisponivel"}` quando o banco não responde. Se o motor passa de 5 minutos sem rodar, responde 503 com `{"situacao": "motor_parado"}`: ninguém está sendo avisado. Aponte seu monitor para cá, e faça-o avisar por fora do Feed on-call.

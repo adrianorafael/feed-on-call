@@ -30,8 +30,8 @@ export function Escalas() {
           <section className="cartao" aria-label="Todas as escalas"><div className="tabela-caixa"><table className="tabela responsiva">
             <thead><tr><th>Escala</th><th>De plantão agora</th><th>Depois</th><th>Próximos 14 dias</th></tr></thead>
             <tbody>{estado.escalas.map((e) => {
-              const { atual, proximo } = agoraEDepois(e, estado.substituicoes, agora);
-              const b = buracos(e, estado.substituicoes, agora).length;
+              const { atual, proximo } = agoraEDepois(e, estado, agora);
+              const b = buracos(e, estado, agora).length;
               const quem = nome(atual?.plantao?.pessoaId);
               return (
                 <tr key={e.id}>

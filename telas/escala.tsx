@@ -34,9 +34,9 @@ export function TelaDaEscala({ id }: { id: string }) {
   const e = estado.escalas.find((x) => x.id === id);
   if (!e) return <Vazio pagina icone="busca" titulo="Esta escala não existe"><Link href="/escalas">Voltar para as escalas</Link></Vazio>;
   const equipe = estado.equipes.find((q) => q.id === e.equipeId);
-  const { atual, proximo } = agoraEDepois(e, estado.substituicoes, agora);
+  const { atual, proximo } = agoraEDepois(e, estado, agora);
   const nome = (x?: string) => estado.pessoas.find((p) => p.id === x)?.nome ?? '';
-  const vazios = buracos(e, estado.substituicoes, agora);
+  const vazios = buracos(e, estado, agora);
   const subs = estado.substituicoes.filter((s) => s.escalaId === id && Date.parse(s.ate) > agora).sort((a, b) => a.de.localeCompare(b.de));
   const mudar = motivo({ tipo: 'escala.salvar', dados: e });
   const trocar = pode({ tipo: 'substituicao.criar', escalaId: id, pessoaId: eu.id, de: '', ate: '', motivo: '' });

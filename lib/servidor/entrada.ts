@@ -7,6 +7,7 @@ import { receber } from '@/lib/dominio/entrada';
 import type { Alerta, Estado, Sinal } from '@/lib/dominio/tipos';
 import { codigoDoErro, registro } from '@/lib/registro';
 import { conferirAssinatura } from '@/lib/seguranca/assinaturas';
+import { chaveDoIp, ipDoCliente } from '@/lib/seguranca/ip';
 import { decifrar } from '@/lib/seguranca/cifra';
 import { pedir as pedirDeVerdade, type Pedir } from '@/lib/seguranca/saida';
 import { confere, resumo, tokensDe } from '@/lib/seguranca/segredo';
@@ -14,10 +15,13 @@ import { conferirSns, enderecoDoSns } from '@/lib/seguranca/sns';
 import { lerCorpo } from './corpo';
 
 export const CHAMADAS_POR_MINUTO = 300;
+/** Contagem à parte, por endereço de rede: quem só tem a URL não gasta o limite da ferramenta. */
+const POR_IP = 600;
 export type DepsDaEntrada = { dados: Dados; pedir?: Pedir; chave?: Buffer; agora?: () => number };
 
 const json = (corpo: unknown, status = 200, extra: Record<string, string> = {}) => Response.json(corpo, { status, headers: { 'cache-control': 'no-store', ...extra } });
 const erro = (status: number, mensagem: string, extra?: Record<string, string>) => json({ erro: mensagem }, status, extra);
+const demais = () => erro(429, 'Chamadas demais. Tente em um minuto.', { 'retry-after': '60' });
 export const naoEncontrado = () => erro(404, 'Não encontrado.');
 
 /** Sufixos aceitos depois do endereço: o do OTLP, o da Events API v2 e o que força a resolução. */
@@ -33,13 +37,18 @@ async function acharOrigem(dados: Dados, identificador: string, resto: string): 
 export async function verificarEndereco(identificador: string, resto: string, d: DepsDaEntrada): Promise<Response> {
   const o = await acharOrigem(d.dados, identificador, resto);
   if (!o) return naoEncontrado();
-  if (!(await d.dados.dentroDoLimite(`entrada:${o.id}`, CHAMADAS_POR_MINUTO, 60))) return erro(429, 'Chamadas demais. Tente em um minuto.', { 'retry-after': '60' });
+  if (!(await d.dados.dentroDoLimite(`verificar:${o.id}`, CHAMADAS_POR_MINUTO, 60))) return demais();
   return json({ situacao: 'pronto', mensagem: 'Endereço certo. Mande os alertas com POST.' });
 }
 
 async function autenticar(o: OrigemAutenticavel, req: Request, bruto: Buffer, corpo: unknown, d: DepsDaEntrada, agora: number): Promise<boolean> {
   // SNS não manda cabeçalho próprio: a assinatura da AWS é a credencial.
-  if (o.conector === 'cloudwatch') return conferirSns(corpo, agora, d.pedir ?? pedirDeVerdade);
+  // Ela prova que veio da AWS, não de quem: o tópico confirmado primeiro é o único que vale.
+  if (o.conector === 'cloudwatch') {
+    const m = objeto(corpo);
+    if (o.topico ? texto(m.TopicArn) !== o.topico : texto(m.Type) !== 'SubscriptionConfirmation') return false;
+    return conferirSns(corpo, agora, d.pedir ?? pedirDeVerdade);
+  }
   if (o.assinaturaCifrada) {
     const segredo = decifrar(o.assinaturaCifrada, `origem:${o.id}`, d.chave);
     if (segredo === null) { registro.erro('entrada.segredo_ilegivel', { origem: o.id }); return false; }
@@ -48,7 +57,8 @@ async function autenticar(o: OrigemAutenticavel, req: Request, bruto: Buffer, co
     // Com segredo configurado, falta de assinatura só passa com o token certo, e só onde a ferramenta pode escolher.
     if (o.conector !== 'grafana') return false;
   } else if (o.conector === 'feedsm') return false;
-  else if (!o.exigeToken) return true;
+  // Sem segredo guardado, o Sentry só entra por token.
+  else if (!o.exigeToken) return o.conector !== 'sentry';
   const tokens = tokensDe(req.headers);
   // Quem já fala com o PagerDuty só sabe mandar a chave no corpo.
   if (o.conector === 'events-v2') tokens.push(texto(objeto(corpo).routing_key));
@@ -65,7 +75,8 @@ function atrasado(e: Estado, o: OrigemAutenticavel, s: Sinal): boolean {
 export async function receberChamada(req: Request, identificador: string, resto: string, d: DepsDaEntrada): Promise<Response> {
   const o = await acharOrigem(d.dados, identificador, resto);
   if (!o) return naoEncontrado();
-  if (!(await d.dados.dentroDoLimite(`entrada:${o.id}`, CHAMADAS_POR_MINUTO, 60))) return erro(429, 'Chamadas demais. Tente em um minuto.', { 'retry-after': '60' });
+  const ip = ipDoCliente(req.headers);
+  if (!(await d.dados.dentroDoLimite(`chegada:${o.id}:${ip ? chaveDoIp(ip) : ''}`, POR_IP, 60))) return demais();
 
   if (/protobuf/i.test(req.headers.get('content-type') ?? '')) return erro(415, 'Mande em JSON.');
   const bruto = await lerCorpo(req);
@@ -80,6 +91,7 @@ export async function receberChamada(req: Request, identificador: string, resto:
     registro.aviso('entrada.recusada', { origem: o.id, conector: o.conector });
     return erro(401, 'Credencial recusada.');
   }
+  if (!(await d.dados.dentroDoLimite(`entrada:${o.id}`, CHAMADAS_POR_MINUTO, 60))) return demais();
   if (!legivel) return erro(400, 'O corpo não é um JSON válido.');
 
   if (o.conector === 'cloudwatch') {
@@ -88,7 +100,7 @@ export async function receberChamada(req: Request, identificador: string, resto:
     if (texto(m.Type) === 'SubscriptionConfirmation') {
       const u = enderecoDoSns(texto(m.SubscribeURL));
       const r = u ? await (d.pedir ?? pedirDeVerdade)(u.href) : null;
-      const certo = !!r?.ok && r.status === 200;
+      const certo = !!r?.ok && r.status === 200 && (await d.dados.fixarTopicoDaOrigem(o.id, texto(m.TopicArn)));
       registro[certo ? 'info' : 'aviso']('entrada.sns_confirmacao', { origem: o.id, certo });
       return certo ? json({ confirmado: true }) : erro(502, 'A AWS não aceitou a confirmação. Ela tenta de novo.');
     }

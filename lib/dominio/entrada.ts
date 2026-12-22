@@ -1,13 +1,16 @@
 /** Do sinal ao alerta: vínculo com o FeedSM, deduplicação, roteamento e correlação (RF-E06, RF-E07, RF-R05). */
-import { criarAlerta, enfileirar, janelaDeReabertura, novoCiclo, registrar, resolver } from './alertas';
+import { criarAlerta, enfileirar, janelaDeReabertura, mudarPrioridade, novoCiclo, reabrirNoFeedsm, registrar, resolver } from './alertas';
 import { nomeDoConector } from './conectores/catalogo';
+import { tituloParaFeedsm } from './feedsm';
 import { rotear } from './roteamento';
-import { MINUTO, aberto, iso, peso, type Alerta, type Contexto, type Estado, type Sinal } from './tipos';
+import { MINUTO, aberto, iso, peso, type Alerta, type Contexto, type Estado, type Severidade, type Sinal } from './tipos';
+
+const GRAVIDADE: Severidade[] = ['critica', 'alta', 'media', 'baixa', 'informativa'];
 
 export type Recebimento = { criados: number; repetidos: number; reabertos: number; resolvidos: number; ignorados: number };
 
 /** Nosso número no título do incidente liga o INC ao alerta e evita o vaivém (RF-F06). */
-const NOSSO_NUMERO = /\bALR\d{7,}\b/;
+const NOSSO_NUMERO = /^ALR\d{7,}(?= )/;
 
 /**
  * Aplica os sinais de uma chamada. `e` é uma cópia e sai alterado.
@@ -25,9 +28,13 @@ export function receber(e: Estado, origemId: string | null, conectorId: string, 
   }
   for (const s of sinais) {
     if (conectorId === 'feedsm') {
-      const nosso = e.alertas.find((a) => a.numero === NOSSO_NUMERO.exec(s.titulo)?.[0]);
+      const numero = NOSSO_NUMERO.exec(s.titulo)?.[0];
+      // Só vale o incidente que nós abrimos: citar o número de um alerta não pode fechá-lo nem esconder outro problema.
+      const nosso = e.alertas.find((a) => a.numero === numero && (a.incidente?.numero === s.recurso
+        || (a.enviadoAoFeedsm && (!a.incidente || (s.situacao === 'disparado' && s.titulo === tituloParaFeedsm(a).trim())))));
       if (nosso) {
-        if (!nosso.incidente) {
+        // Reaberto fora da janela do FeedSM, o problema ganha um incidente novo.
+        if (nosso.incidente?.numero !== s.recurso) {
           nosso.incidente = { numero: s.recurso, url: s.link };
           registrar(e, ctx, nosso.id, 'feedsm', `Incidente ${s.recurso} aberto no FeedSM.`, null);
         }
@@ -47,6 +54,12 @@ export function receber(e: Estado, origemId: string | null, conectorId: string, 
     if (vivo) {
       vivo.ocorrencias++;
       vivo.ultimaOcorrenciaEm = vivo.atualizadoEm = iso(ctx.agora);
+      // Piorou na ferramenta: sobe junto. Nunca desce sozinho, nem desfaz o que uma pessoa escolheu sem fato novo.
+      if (GRAVIDADE.indexOf(s.severidade) < GRAVIDADE.indexOf(vivo.severidade)) {
+        vivo.severidade = s.severidade;
+        const p = rotear(e, s, conectorId, origemId).prioridade;
+        if (peso(p) < peso(vivo.prioridade)) mudarPrioridade(e, vivo, p, ctx, `A ferramenta agravou o problema: de ${vivo.prioridade} para ${p}.`);
+      }
       if (vivo.ocorrencias === 2 || vivo.ocorrencias % 10 === 0) registrar(e, ctx, vivo.id, 'ocorrencia', `Repetiu ${vivo.ocorrencias} vezes.`, null);
       r.repetidos++;
       continue;
@@ -54,8 +67,8 @@ export function receber(e: Estado, origemId: string | null, conectorId: string, 
     const recente = mesmos.find((a) => a.resolvidoEm && ctx.agora - Date.parse(a.resolvidoEm) < janelaDeReabertura(e));
     if (recente) {
       recente.ocorrencias++;
-      recente.principalId = null;
       recente.ultimaOcorrenciaEm = iso(ctx.agora);
+      reabrirNoFeedsm(e, recente, ctx);
       novoCiclo(recente, ctx);
       registrar(e, ctx, recente.id, 'reaberto', 'O problema voltou. O escalonamento recomeçou.', null);
       r.reabertos++;

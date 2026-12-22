@@ -7,7 +7,7 @@
  */
 import type { Mapeamento, Prioridade, Sinal } from '../tipos';
 import { PRIORIDADES } from '../tipos';
-import { caminho, data, etiquetas, link, lista, objeto, primeiro, severidade, sinal, texto, type Objeto } from './leitura';
+import { caminho, data, etiquetas, link, lista, objeto, primeiro, severidadeDita, sinal, texto, type Objeto } from './leitura';
 
 export type Conector = {
   id: string; nome: string; grupo: 'Monitoramento' | 'Nuvem' | 'Aplicação e logs' | 'Padrões abertos' | 'Outros';
@@ -37,7 +37,7 @@ function deAlertmanager(corpo: unknown, prefixo: string): Sinal[] {
       situacao: situacao(primeiro(a.status, c.status) === 'resolved'),
       chave: `${prefixo}:${primeiro(a.fingerprint, json(l))}`,
       titulo: primeiro(n.summary, n.title, l.alertname, c.title), descricao: primeiro(n.description, n.message, c.message),
-      severidade: severidade(primeiro(l.severity, l.priority)), prioridade: prioridade(l.priority),
+      severidade: severidadeDita(primeiro(l.severity, l.priority)), prioridade: prioridade(l.priority),
       recurso: primeiro(l.instance, l.host, l.pod, l.node), servico: primeiro(l.service, l.app, l.job), ambiente: primeiro(l.env, l.environment, l.cluster),
       link: link(a.panelURL, a.dashboardURL, a.generatorURL, c.externalURL), ocorridoEm: data(a.startsAt), etiquetas: etiquetas(l),
     });
@@ -54,7 +54,7 @@ function deProprio(corpo: unknown): Sinal[] {
   const itens = Array.isArray(corpo) ? corpo : lista(objeto(corpo).sinais).length ? lista(objeto(corpo).sinais) : [corpo];
   return itens.map(objeto).filter((o) => texto(o.titulo) || texto(o.chave)).map((o) => sinal({
     situacao: situacao(/^(resolvido|resolved|ok)$/i.test(texto(o.situacao))), chave: primeiro(o.chave, `${texto(o.recurso)}:${texto(o.titulo)}`),
-    titulo: texto(o.titulo), descricao: texto(o.descricao), severidade: severidade(o.severidade), prioridade: prioridade(o.prioridade),
+    titulo: texto(o.titulo), descricao: texto(o.descricao), severidade: severidadeDita(o.severidade), prioridade: prioridade(o.prioridade),
     recurso: texto(o.recurso), servico: texto(o.servico), ambiente: texto(o.ambiente), link: link(o.link), ocorridoEm: data(o.ocorrido_em), etiquetas: etiquetas(o.etiquetas),
   }));
 }
@@ -111,7 +111,7 @@ export function porMapeamento(corpo: unknown, m: Mapeamento): Sinal[] {
     const titulo = v(m.titulo);
     return sinal({
       situacao: situacao(m.situacao !== '' && resolvidos.includes(v(m.situacao).toLowerCase())), chave: v(m.chave) || `${v(m.recurso)}:${titulo}`,
-      titulo, descricao: v(m.descricao), severidade: severidade(v(m.severidade)), prioridade: prioridade(v(m.severidade)),
+      titulo, descricao: v(m.descricao), severidade: severidadeDita(v(m.severidade)), prioridade: prioridade(v(m.severidade)),
       recurso: v(m.recurso), servico: v(m.servico), link: link(v(m.link)),
     });
   }).filter((s) => s.titulo !== 'Alerta sem título' || s.chave !== ':');
@@ -208,7 +208,7 @@ export const CATALOGO: readonly Conector[] = [
       let tags: unknown = c.etiquetas;
       if (typeof tags === 'string') try { tags = JSON.parse(tags); } catch { tags = {}; }
       const e = etiquetas(tags);
-      return texto(c.evento_id) ? [sinal({ situacao: situacao(texto(c.valor) === '0'), chave: `zabbix:${texto(c.evento_id)}`, titulo: texto(c.titulo), descricao: texto(c.detalhe), severidade: severidade(c.severidade), recurso: texto(c.recurso), servico: primeiro(e.servico, e.service), ambiente: primeiro(e.ambiente, e.env), link: link(c.url), etiquetas: e })] : [];
+      return texto(c.evento_id) ? [sinal({ situacao: situacao(texto(c.valor) === '0'), chave: `zabbix:${texto(c.evento_id)}`, titulo: texto(c.titulo), descricao: texto(c.detalhe), severidade: severidadeDita(c.severidade), recurso: texto(c.recurso), servico: primeiro(e.servico, e.service), ambiente: primeiro(e.ambiente, e.env), link: link(c.url), etiquetas: e })] : [];
     },
   },
   {
@@ -232,7 +232,7 @@ export const CATALOGO: readonly Conector[] = [
     normalizar: (corpo) => {
       const c = objeto(corpo);
       const e = etiquetas(c.etiquetas);
-      return texto(c.chave) ? [sinal({ situacao: situacao(/^recovered$/i.test(texto(c.transicao))), chave: `datadog:${texto(c.chave)}`, titulo: texto(c.titulo).replace(/^\[[^\]]*\]\s*/, ''), descricao: texto(c.texto), severidade: severidade(primeiro(c.tipo, c.prioridade)), prioridade: prioridade(c.prioridade), recurso: primeiro(c.host, e.host), servico: primeiro(e.service, e.servico), ambiente: primeiro(e.env, e.ambiente), link: link(c.link), ocorridoEm: data(c.data), etiquetas: e })] : [];
+      return texto(c.chave) ? [sinal({ situacao: situacao(/^recovered$/i.test(texto(c.transicao))), chave: `datadog:${texto(c.chave)}`, titulo: texto(c.titulo).replace(/^\[[^\]]*\]\s*/, ''), descricao: texto(c.texto), severidade: severidadeDita(primeiro(c.tipo, c.prioridade)), prioridade: prioridade(c.prioridade), recurso: primeiro(c.host, e.host), servico: primeiro(e.service, e.servico), ambiente: primeiro(e.env, e.ambiente), link: link(c.link), ocorridoEm: data(c.data), etiquetas: e })] : [];
     },
   },
   {
@@ -254,18 +254,18 @@ export const CATALOGO: readonly Conector[] = [
     passos: ['No BTP, crie um destino HTTP com o endereço desta origem e autenticação Basic: usuário `feed-on-call`, senha igual ao token. O Cloud ALM não aceita destino sem autenticação.', 'No Cloud ALM, em External API Management, crie um webhook para o destino, com External Resource Type igual a Incident.', 'Crie um mapeamento Payload based com o modelo ao lado e uma assinatura para o recurso Event Situation, com CREATED, UPDATED e CLOSED. Só o CLOSED usa o caminho `/encerrar`.', 'Confira na lista de propriedades do Cloud ALM os nomes entre `#{ }` antes de ligar.'],
     modelo: json({ structure: { request: { id: '#{id}', titulo: '#{eventName}', severidade: '#{severity}', servico: '#{serviceName}', categoria: '#{category}', descricao: '#{description}', url: '#{url}', inicio: '#{timestamp}' }, response: { externalId: '#{externalId}', externalNumber: '#{externalNumber}' } }, eventTypeMapping: { operationMappings: [{ eventType: 'CREATED', operation: 'POST', path: '', responseRoot: '' }, { eventType: 'UPDATED', operation: 'POST', path: '', responseRoot: '' }, { eventType: 'CLOSED', operation: 'POST', path: '/encerrar', responseRoot: '' }] } }), rotuloDoModelo: 'Mapping rules', doc: 'https://support.sap.com/en/alm/sap-cloud-alm/operations/expert-portal/intelligent-event-processing/integration-ticket-systems.html', conferencia: 'Tipos de evento, resposta e autenticação conferidos. Os nomes das propriedades do evento precisam ser conferidos no seu ambiente.',
     exemplos: { disparado: sap('CREATED'), resolvido: sap('CLOSED') },
-    normalizar: (corpo) => { const c = objeto(corpo); const id = primeiro(c.id, c.eventSituationId); return id ? [sinal({ situacao: situacao(/^(CLOSED|CONFIRMED|RESOLVED|encerrado)$/i.test(primeiro(c.evento, c.eventType, c.status))), chave: `sap:${id}`, titulo: primeiro(c.titulo, c.eventName, c.name), descricao: primeiro(c.descricao, c.description), severidade: severidade(primeiro(c.severidade, c.severity, c.rating)), recurso: primeiro(c.recurso, c.managedObjectName, c.servico), servico: primeiro(c.servico, c.serviceName), link: link(c.url), ocorridoEm: data(primeiro(c.inicio, c.timestamp)), etiquetas: etiquetas({ categoria: primeiro(c.categoria, c.category) }) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); const id = primeiro(c.id, c.eventSituationId); return id ? [sinal({ situacao: situacao(/^(CLOSED|CONFIRMED|RESOLVED|encerrado)$/i.test(primeiro(c.evento, c.eventType, c.status))), chave: `sap:${id}`, titulo: primeiro(c.titulo, c.eventName, c.name), descricao: primeiro(c.descricao, c.description), severidade: severidadeDita(primeiro(c.severidade, c.severity, c.rating)), recurso: primeiro(c.recurso, c.managedObjectName, c.servico), servico: primeiro(c.servico, c.serviceName), link: link(c.url), ocorridoEm: data(primeiro(c.inicio, c.timestamp)), etiquetas: etiquetas({ categoria: primeiro(c.categoria, c.category) }) })] : []; },
   },
   {
     id: 'newrelic', nome: 'New Relic', grupo: 'Monitoramento', resumo: 'Destino webhook de um workflow', credencial: 'cabecalho',
     passos: ['Crie um destino Webhook com o endereço desta origem e autenticação Bearer com o token.', 'No workflow, cole o modelo ao lado e mantenha o aviso de fechamento.'],
     modelo: json({ issueId: '{{issueId}}', titulo: '{{issueTitle}}', estado: '{{state}}', prioridade: '{{priority}}', link: '{{issuePageUrl}}', entidades: '{{entitiesData.names}}', criadoEm: '{{createdAt}}' }), rotuloDoModelo: 'Payload', doc: 'https://docs.newrelic.com/docs/alerts/get-notified/custom-variables-alert-event-workflows/', conferencia: 'Variáveis, estados e prioridades conferidos na documentação.',
     exemplos: { disparado: newrelic('ACTIVATED'), resolvido: newrelic('CLOSED') },
-    normalizar: (corpo) => { const c = objeto(corpo); return texto(c.issueId) ? [sinal({ situacao: situacao(texto(c.estado).toUpperCase() === 'CLOSED'), chave: `newrelic:${texto(c.issueId)}`, titulo: texto(c.titulo), severidade: severidade(c.prioridade), recurso: texto(c.entidades), servico: texto(c.entidades), link: link(c.link), ocorridoEm: data(c.criadoEm) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); return texto(c.issueId) ? [sinal({ situacao: situacao(texto(c.estado).toUpperCase() === 'CLOSED'), chave: `newrelic:${texto(c.issueId)}`, titulo: texto(c.titulo), severidade: severidadeDita(c.prioridade), recurso: texto(c.entidades), servico: texto(c.entidades), link: link(c.link), ocorridoEm: data(c.criadoEm) })] : []; },
   },
   {
     id: 'cloudwatch', nome: 'AWS CloudWatch', grupo: 'Nuvem', resumo: 'Alarmes por um tópico SNS assinado', credencial: 'sns',
-    passos: ['Crie um tópico SNS com SignatureVersion 2 e uma assinatura HTTPS com o endereço desta origem.', 'O Feed on-call confirma a assinatura sozinho, depois de conferir que o pedido veio da AWS.', 'No alarme, use o tópico nas ações de ALARM e de OK.'],
+    passos: ['Crie um tópico SNS com SignatureVersion 2 e uma assinatura HTTPS com o endereço desta origem.', 'O Feed on-call confirma a assinatura sozinho. O primeiro tópico confirmado é o único aceito.', 'No alarme, use o tópico nas ações de ALARM e de OK.'],
     modelo: null, doc: 'https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html', conferencia: 'Corpo do alarme, campos do SNS e ordem da assinatura conferidos na documentação.',
     exemplos: { disparado: sns('ALARM'), resolvido: sns('OK') },
     normalizar: (corpo) => {
@@ -290,7 +290,7 @@ export const CATALOGO: readonly Conector[] = [
       const d = objeto(objeto(corpo).data);
       const e = objeto(d.essentials);
       const p = etiquetas(d.customProperties);
-      return texto(e.alertId) ? [sinal({ situacao: situacao(texto(e.monitorCondition) === 'Resolved'), chave: `azure:${texto(e.alertId)}`, titulo: texto(e.alertRule), descricao: texto(e.description), severidade: severidade(e.severity), recurso: primeiro(lista(e.configurationItems)[0], lista(e.alertTargetIDs)[0]), servico: primeiro(p.servico, p.service), ambiente: primeiro(p.ambiente, p.env), link: link(e.investigationLink, `https://portal.azure.com/#view/Microsoft_Azure_Monitoring_Alerts/AlertDetails.ReactView/alertId/${encodeURIComponent(texto(e.alertId))}`), ocorridoEm: data(e.firedDateTime), etiquetas: { ...p, ...etiquetas({ servicoDeMonitoramento: e.monitoringService, sinal: e.signalType }) } })] : [];
+      return texto(e.alertId) ? [sinal({ situacao: situacao(texto(e.monitorCondition) === 'Resolved'), chave: `azure:${texto(e.alertId)}`, titulo: texto(e.alertRule), descricao: texto(e.description), severidade: severidadeDita(e.severity), recurso: primeiro(lista(e.configurationItems)[0], lista(e.alertTargetIDs)[0]), servico: primeiro(p.servico, p.service), ambiente: primeiro(p.ambiente, p.env), link: link(e.investigationLink, `https://portal.azure.com/#view/Microsoft_Azure_Monitoring_Alerts/AlertDetails.ReactView/alertId/${encodeURIComponent(texto(e.alertId))}`), ocorridoEm: data(e.firedDateTime), etiquetas: { ...p, ...etiquetas({ servicoDeMonitoramento: e.monitoringService, sinal: e.signalType }) } })] : [];
     },
   },
   {
@@ -298,7 +298,7 @@ export const CATALOGO: readonly Conector[] = [
     passos: ['Em Alerting, edite os canais de notificação e crie um Webhook com o endereço desta origem.', 'Associe o canal à política de alerta. Para definir o serviço, use o rótulo `servico` na política.'],
     modelo: null, doc: 'https://docs.cloud.google.com/monitoring/support/notification-options', conferencia: 'Esquema 1.2 conferido na documentação.',
     exemplos: { disparado: gcp('open'), resolvido: gcp('closed') },
-    normalizar: (corpo) => { const i = objeto(objeto(corpo).incident); const r = etiquetas(i.policy_user_labels, objeto(i.resource).labels); return texto(i.incident_id) ? [sinal({ situacao: situacao(texto(i.state) === 'closed'), chave: `gcp:${texto(i.incident_id)}`, titulo: primeiro(i.condition_name, i.policy_name), descricao: texto(i.summary), severidade: texto(i.severity).toLowerCase() === 'no severity' ? 'media' : severidade(i.severity), recurso: primeiro(i.resource_display_name, i.resource_id), servico: primeiro(r.servico, r.service), link: link(i.url), ocorridoEm: data(i.started_at), etiquetas: r })] : []; },
+    normalizar: (corpo) => { const i = objeto(objeto(corpo).incident); const r = etiquetas(i.policy_user_labels, objeto(i.resource).labels); return texto(i.incident_id) ? [sinal({ situacao: situacao(texto(i.state) === 'closed'), chave: `gcp:${texto(i.incident_id)}`, titulo: primeiro(i.condition_name, i.policy_name), descricao: texto(i.summary), severidade: texto(i.severity).toLowerCase() === 'no severity' ? 'media' : severidadeDita(i.severity), recurso: primeiro(i.resource_display_name, i.resource_id), servico: primeiro(r.servico, r.service), link: link(i.url), ocorridoEm: data(i.started_at), etiquetas: r })] : []; },
   },
   {
     id: 'sentry', nome: 'Sentry', grupo: 'Aplicação e logs', resumo: 'Integração interna com assinatura', credencial: 'assinatura',
@@ -315,12 +315,12 @@ export const CATALOGO: readonly Conector[] = [
       }
       if (d.event) {
         const e = objeto(d.event);
-        return [sinal({ chave: `sentry:${texto(e.issue_id)}`, titulo: texto(e.title), descricao: texto(d.triggered_rule), severidade: severidade(e.level), link: link(e.web_url), ocorridoEm: data(e.datetime), etiquetas: etiquetas(e.tags) })];
+        return [sinal({ chave: `sentry:${texto(e.issue_id)}`, titulo: texto(e.title), descricao: texto(d.triggered_rule), severidade: severidadeDita(e.level), link: link(e.web_url), ocorridoEm: data(e.datetime), etiquetas: etiquetas(e.tags) })];
       }
       const i = objeto(d.issue);
       if (!texto(i.id) || !['created', 'unresolved', 'resolved', 'archived'].includes(acao)) return [];
       const projeto = objeto(i.project);
-      return [sinal({ situacao: situacao(acao === 'resolved' || acao === 'archived'), chave: `sentry:${texto(i.id)}`, titulo: texto(i.title), descricao: texto(i.culprit), severidade: severidade(i.level), servico: primeiro(projeto.name, projeto.slug), recurso: texto(projeto.slug), link: link(i.web_url, i.permalink), ocorridoEm: data(i.lastSeen) })];
+      return [sinal({ situacao: situacao(acao === 'resolved' || acao === 'archived'), chave: `sentry:${texto(i.id)}`, titulo: texto(i.title), descricao: texto(i.culprit), severidade: severidadeDita(i.level), servico: primeiro(projeto.name, projeto.slug), recurso: texto(projeto.slug), link: link(i.web_url, i.permalink), ocorridoEm: data(i.lastSeen) })];
     },
   },
   {
@@ -328,21 +328,21 @@ export const CATALOGO: readonly Conector[] = [
     passos: ['Crie um conector Webhook com o endereço desta origem e o token em um cabeçalho secreto.', 'Na regra, crie a ação do disparo com o modelo ao lado e outra igual no grupo Recovered, com `situacao` igual a `resolvido`.'],
     modelo: json({ situacao: 'disparado', regra_id: '{{rule.id}}', regra: '{{rule.name}}', alerta_id: '{{alert.id}}', grupo: '{{alert.actionGroup}}', motivo: '{{context.reason}}', url: '{{{rule.url}}}', data: '{{date}}', severidade: 'alta', servico: '' }), rotuloDoModelo: 'Corpo da ação', doc: 'https://www.elastic.co/docs/explore-analyze/alerting/alerts/rule-action-variables', conferencia: 'Variáveis conferidas. `context.reason` depende do tipo da regra.',
     exemplos: { disparado: elastic('disparado'), resolvido: elastic('resolvido') },
-    normalizar: (corpo) => { const c = objeto(corpo); return texto(c.regra_id) ? [sinal({ situacao: situacao(/^(resolvido|recovered)$/i.test(primeiro(c.situacao, c.grupo))), chave: `elastic:${texto(c.regra_id)}:${texto(c.alerta_id)}`, titulo: texto(c.regra), descricao: texto(c.motivo), severidade: severidade(c.severidade), recurso: texto(c.alerta_id), servico: texto(c.servico), link: link(c.url), ocorridoEm: data(c.data) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); return texto(c.regra_id) ? [sinal({ situacao: situacao(/^(resolvido|recovered)$/i.test(primeiro(c.situacao, c.grupo))), chave: `elastic:${texto(c.regra_id)}:${texto(c.alerta_id)}`, titulo: texto(c.regra), descricao: texto(c.motivo), severidade: severidadeDita(c.severidade), recurso: texto(c.alerta_id), servico: texto(c.servico), link: link(c.url), ocorridoEm: data(c.data) })] : []; },
   },
   {
     id: 'appdynamics', nome: 'AppDynamics', grupo: 'Aplicação e logs', resumo: 'Modelo de requisição HTTP em uma política', credencial: 'cabecalho',
     passos: ['Em Alert & Respond, crie um HTTP Request Template com POST para o endereço desta origem.', 'Cole o modelo ao lado como Payload em application/json e o token em Custom Request Headers.', 'Use o modelo como ação da política, também no encerramento da violação.'],
     modelo: json({ tipo: '${latestEvent.eventType}', titulo: '${latestEvent.displayName}', severidade: '${latestEvent.severity}', incidente_id: '${latestEvent.incident.id}', aplicacao: '${latestEvent.application.name}', entidade: '${latestEvent.node.name}', resumo: '${latestEvent.summaryMessage}', link: '${latestEvent.deepLink}' }), rotuloDoModelo: 'Payload', doc: 'https://docs.appdynamics.com/', conferencia: 'Variáveis a conferir no seu controlador: a página oficial não abriu durante a construção.',
     exemplos: { disparado: appd('POLICY_OPEN_CRITICAL'), resolvido: appd('POLICY_CLOSE_CRITICAL') },
-    normalizar: (corpo) => { const c = objeto(corpo); const tipo = texto(c.tipo).toUpperCase(); return primeiro(c.incidente_id, c.titulo) ? [sinal({ situacao: situacao(/^POLICY_(CLOSE|CANCELED)/.test(tipo)), chave: `appdynamics:${primeiro(c.incidente_id, `${texto(c.aplicacao)}:${texto(c.titulo)}`)}`, titulo: texto(c.titulo), descricao: texto(c.resumo), severidade: tipo.includes('CRITICAL') ? 'critica' : tipo.includes('WARNING') ? 'media' : severidade(c.severidade), recurso: texto(c.entidade), servico: texto(c.aplicacao), link: link(c.link) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); const tipo = texto(c.tipo).toUpperCase(); return primeiro(c.incidente_id, c.titulo) ? [sinal({ situacao: situacao(/^POLICY_(CLOSE|CANCELED)/.test(tipo)), chave: `appdynamics:${primeiro(c.incidente_id, `${texto(c.aplicacao)}:${texto(c.titulo)}`)}`, titulo: texto(c.titulo), descricao: texto(c.resumo), severidade: tipo.includes('CRITICAL') ? 'critica' : tipo.includes('WARNING') ? 'media' : severidadeDita(c.severidade), recurso: texto(c.entidade), servico: texto(c.aplicacao), link: link(c.link) })] : []; },
   },
   {
     id: 'splunk', nome: 'Splunk', grupo: 'Aplicação e logs', resumo: 'Ação de alerta webhook', credencial: 'endereco',
     passos: ['No alerta salvo, acrescente a ação Webhook com o endereço desta origem.', 'Devolva na busca os campos `host`, `service` e `severity`. Para resolver sozinho, crie um segundo alerta com `status=resolved` e o mesmo nome.'],
     modelo: null, doc: 'https://help.splunk.com/', conferencia: 'Corpo a conferir no seu ambiente: a página oficial não abriu durante a construção.',
     exemplos: { disparado: splunk('triggered'), resolvido: splunk('resolved') },
-    normalizar: (corpo) => { const c = objeto(corpo); const r = objeto(c.result); return texto(c.search_name) ? [sinal({ situacao: situacao(/^(resolved|ok)$/i.test(texto(r.status))), chave: `splunk:${texto(c.search_name)}:${texto(r.host)}`, titulo: texto(c.search_name), descricao: Object.entries(etiquetas(r)).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `${k}: ${v}`).join('\n'), severidade: severidade(r.severity), recurso: texto(r.host), servico: texto(r.service), link: link(c.results_link), ocorridoEm: data(r._time), etiquetas: etiquetas({ app: c.app }) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); const r = objeto(c.result); return texto(c.search_name) ? [sinal({ situacao: situacao(/^(resolved|ok)$/i.test(texto(r.status))), chave: `splunk:${texto(c.search_name)}:${texto(r.host)}`, titulo: texto(c.search_name), descricao: Object.entries(etiquetas(r)).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `${k}: ${v}`).join('\n'), severidade: severidadeDita(r.severity), recurso: texto(r.host), servico: texto(r.service), link: link(c.results_link), ocorridoEm: data(r._time), etiquetas: etiquetas({ app: c.app }) })] : []; },
   },
   {
     id: 'opentelemetry', nome: 'OpenTelemetry', grupo: 'Padrões abertos', resumo: 'Logs OTLP em JSON, de ERROR para cima', credencial: 'cabecalho',
@@ -370,14 +370,14 @@ export const CATALOGO: readonly Conector[] = [
     passos: ['Na ferramenta que já fala com o PagerDuty, troque o endereço do serviço pelo desta origem.', 'Mande `event_action` com trigger e resolve, sempre com o mesmo `dedup_key`.'],
     modelo: json(pd('trigger')), rotuloDoModelo: 'Exemplo de corpo', doc: 'https://docs.pagerduty.com/developer/send-alert-event', conferencia: 'Campos obrigatórios e ações conferidos na documentação. O acknowledge é aceito e ignorado.',
     exemplos: { disparado: pd('trigger'), resolvido: pd('resolve') },
-    normalizar: (corpo) => { const c = objeto(corpo); const p = objeto(c.payload); const acao = texto(c.event_action); return acao === 'trigger' || acao === 'resolve' ? [sinal({ situacao: situacao(acao === 'resolve'), chave: `pd:${primeiro(c.dedup_key, `${texto(p.source)}:${texto(p.summary)}`)}`, titulo: texto(p.summary), severidade: severidade(p.severity), recurso: texto(p.source), servico: texto(p.component), ambiente: texto(p.group), link: link(objeto(lista(c.links)[0]).href, c.client_url), ocorridoEm: data(p.timestamp), etiquetas: etiquetas(p.custom_details, { classe: p.class }) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); const p = objeto(c.payload); const acao = texto(c.event_action); return acao === 'trigger' || acao === 'resolve' ? [sinal({ situacao: situacao(acao === 'resolve'), chave: `pd:${primeiro(c.dedup_key, `${texto(p.source)}:${texto(p.summary)}`)}`, titulo: texto(p.summary), severidade: severidadeDita(p.severity), recurso: texto(p.source), servico: texto(p.component), ambiente: texto(p.group), link: link(objeto(lista(c.links)[0]).href, c.client_url), ocorridoEm: data(p.timestamp), etiquetas: etiquetas(p.custom_details, { classe: p.class }) })] : []; },
   },
   {
     id: 'feedsm', nome: 'FeedSM', grupo: 'Outros', resumo: 'Incidentes do FeedSM que precisam de plantão', credencial: 'assinatura',
     passos: ['No FeedSM, em Administração e Integrações, crie um webhook de saída com o endereço desta origem.', 'Marque os eventos incidente.criado, incidente.resolvido e incidente.fechado.', 'Cole aqui o segredo que o FeedSM mostrar. Ele começa com `whsec_`.'],
     modelo: null, doc: '', conferencia: 'Contrato conferido no código do FeedSM 0.22.0.',
     exemplos: { disparado: feedsm('incidente.criado'), resolvido: feedsm('incidente.resolvido') },
-    normalizar: (corpo) => { const c = objeto(corpo); const d = objeto(c.dados); const tipo = texto(c.tipo); return /^INC\d{7,12}$/.test(texto(d.numero)) && /^incidente\.(criado|resolvido|fechado)$/.test(tipo) ? [sinal({ situacao: situacao(tipo !== 'incidente.criado'), chave: `feedsm:${texto(d.numero)}`, titulo: texto(d.titulo), prioridade: prioridade(d.prioridade), severidade: severidade(d.prioridade), recurso: texto(d.numero), link: link(d.url), ocorridoEm: data(c.ocorrido_em), etiquetas: etiquetas({ grupo: d.grupo, incidente: d.numero }) })] : []; },
+    normalizar: (corpo) => { const c = objeto(corpo); const d = objeto(c.dados); const tipo = texto(c.tipo); return /^INC\d{7,12}$/.test(texto(d.numero)) && /^incidente\.(criado|resolvido|fechado)$/.test(tipo) ? [sinal({ situacao: situacao(tipo !== 'incidente.criado'), chave: `feedsm:${texto(d.numero)}`, titulo: texto(d.titulo), prioridade: prioridade(d.prioridade), severidade: severidadeDita(d.prioridade), recurso: texto(d.numero), link: link(d.url), ocorridoEm: data(c.ocorrido_em), etiquetas: etiquetas({ grupo: d.grupo, incidente: d.numero }) })] : []; },
   },
   {
     id: 'proprio', nome: 'Formato do Feed on-call', grupo: 'Outros', resumo: 'JSON simples, para scripts e sistemas internos', credencial: 'cabecalho',
