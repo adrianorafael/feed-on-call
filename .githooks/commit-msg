@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Hook de commit-msg: "Development Pattern for Web Apps", regra R18.
+#
+# Bloqueia atribuição de IA na mensagem de commit. Os seus projetos são seus: o
+# histórico não menciona a ferramenta que ajudou a escrever, do mesmo jeito que não
+# menciona o editor de texto.
+#
+# Instalar (versionado em .githooks/, só neste clone):
+#   git config core.hooksPath .githooks
+#
+# Este hook existe porque alguns ambientes acrescentam o trailer AUTOMATICAMENTE,
+# depois que o agente escreveu a mensagem. Confiar na memória do agente não basta:
+# o hook pega o que for acrescentado depois dele.
+#
+# Ignorar (só quando você tem certeza):
+#   git commit --no-verify
+
+set -uo pipefail
+ARQUIVO="$1"
+[ -f "$ARQUIVO" ] || exit 0
+
+PADROES=(
+  'Co-Authored-By:.*(Claude|Anthropic|Copilot|Cursor|GPT|Gemini)'
+  # "AI" só como palavra inteira: a busca ignora caixa, e "ai" solto casaria com o nome
+  # ou o e-mail de uma pessoa (maria@…), recusando um coautor humano legítimo.
+  'Co-Authored-By:.*[^[:alnum:]]AI([^[:alnum:]]|$)'
+  'Generated with .*(Claude|Anthropic|Copilot|Cursor)'
+  '🤖 Generated'
+  'Claude-Session:'
+  'claude\.ai/code'
+  'Assisted-By:.*(Claude|Anthropic|Copilot|GPT)'
+)
+
+# Uma linha pode casar com mais de um padrão. Reporta cada linha uma vez só.
+LINHAS=""
+for p in "${PADROES[@]}"; do
+  LINHAS="$LINHAS$(grep -inE "$p" "$ARQUIVO" || true)
+"
+done
+LINHAS="$(printf '%s' "$LINHAS" | grep -v '^$' | sort -t: -k1,1n -u || true)"
+
+if [ -n "$LINHAS" ]; then
+  echo "❌ Commit abortado: atribuição de IA na mensagem (R18)."
+  echo
+  printf '%s\n' "$LINHAS" | sed 's/^/   /'
+  ACHOU=1
+else
+  ACHOU=0
+fi
+
+if [ "$ACHOU" -eq 1 ]; then
+  echo
+  echo "Remova essas linhas da mensagem e faça o commit de novo."
+  echo
+  echo "Se o seu ambiente acrescenta o trailer sozinho, desligue na origem. No Claude Code,"
+  echo "em ~/.claude/settings.json ou .claude/settings.json do projeto:"
+  echo
+  echo '   { "attribution": { "commit": "", "pr": "", "sessionUrl": false } }'
+  echo
+  echo "Este hook é a rede que pega o que passar dela."
+  echo
+  echo "Para auditar o histórico já existente:"
+  echo "   git log --all --format='%b' | grep -inE 'co-authored-by:.*(claude|anthropic|copilot|cursor|gpt|gemini)|generated with .*(claude|anthropic|copilot|cursor)|claude-session:'"
+  echo "   (reescrever histórico já publicado muda todos os hashes e quebra o clone alheio)"
+  exit 1
+fi
+
+exit 0

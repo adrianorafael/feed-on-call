@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Hook de pre-commit: "Development Pattern for Web Apps", regras R1, R5, R9 e R17.
+#
+# Instalar (versionado em .githooks/, sem tocar na configuração global da máquina):
+#   git config core.hooksPath .githooks
+# Vale só para este clone. O dono do projeto roda uma vez, depois de ler os dois
+# hooks (references/segredos-e-configuracao.md §5).
+#
+# Os quatro scanners ficam versionados em scripts/scan/, no repositório do app:
+# quem clona recebe os mesmos, e o hook não depende de onde a skill está instalada.
+# Sem eles o hook ABORTA o commit: varredura que não rodou não é varredura limpa.
+#
+# Ignorar (só quando você tem certeza, e você quase nunca tem):
+#   git commit --no-verify
+
+set -uo pipefail
+BASE="scripts/scan"
+FALHOU=0
+
+# Falha fechada: se falta um scanner, o commit para aqui, antes de qualquer varredura.
+FALTANDO=""
+for scanner in scan-secrets.sh scan-sql-injection.sh scan-linguagem.sh scan-doc-sync.sh; do
+  [ -f "$BASE/$scanner" ] || FALTANDO="$FALTANDO $scanner"
+done
+if [ -n "$FALTANDO" ]; then
+  echo "❌ pre-commit: scanner ausente em $BASE/:$FALTANDO"
+  echo "   Commit abortado: sem o scanner, nada foi varrido."
+  echo "   Copie os quatro da skill instalada e versione a pasta:"
+  echo "     mkdir -p $BASE"
+  echo "     cp <caminho-da-skill>/assets/scripts/scan-*.sh $BASE/"
+  echo "     git add $BASE"
+  echo "   <caminho-da-skill> é .claude/skills/development-pattern-for-web-apps,"
+  echo "   .agents/skills/development-pattern-for-web-apps, ou a pasta do plugin."
+  exit 1
+fi
+
+echo "🔒 pre-commit: procurando segredos no conteúdo staged…"
+git diff --cached | bash "$BASE/scan-secrets.sh" --stdin || FALHOU=1
+
+echo "✍️  pre-commit: procurando travessões e muletas nos arquivos staged…"
+TEXTOS=$(git diff --cached --name-only --diff-filter=ACM | grep -Ei '\.(md|mdx|html|js|jsx|ts|tsx|txt|template)$' || true)
+if [ -n "$TEXTOS" ]; then
+  # shellcheck disable=SC2086
+  bash "$BASE/scan-linguagem.sh" $TEXTOS || FALHOU=1
+fi
+
+echo "💉 pre-commit: procurando SQL concatenado nos arquivos staged…"
+ARQUIVOS=$(git diff --cached --name-only --diff-filter=ACM | grep -Ei '\.(js|jsx|ts|tsx|mjs|cjs)$' || true)
+if [ -n "$ARQUIVOS" ]; then
+  # shellcheck disable=SC2086
+  bash "$BASE/scan-sql-injection.sh" $ARQUIVOS || FALHOU=1
+fi
+
+echo "📝 pre-commit: conferindo se a documentação acompanhou a mudança…"
+# Consultivo: avisa, mas não bloqueia o commit. Quem decide é você.
+bash "$BASE/scan-doc-sync.sh" || true
+
+# .env.example e lib/env.ts andam juntos (R9, caso CT-BOOT-004): avisa quando só um mudou.
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+if printf '%s\n' "$STAGED" | grep -qxF 'lib/env.ts' && ! printf '%s\n' "$STAGED" | grep -qxF '.env.example'; then
+  echo "⚠️  lib/env.ts mudou e .env.example não: confira se as chaves continuam as mesmas."
+fi
+if printf '%s\n' "$STAGED" | grep -qxF '.env.example' && ! printf '%s\n' "$STAGED" | grep -qxF 'lib/env.ts'; then
+  echo "⚠️  .env.example mudou e lib/env.ts não: confira se as chaves continuam as mesmas."
+fi
+
+# Secret key do Supabase em código de cliente (R1): bloqueia.
+# Arquivo staged com 'use client' que cita a secret key ou o cliente administrativo.
+CLIENTES=$(printf '%s\n' "$STAGED" | grep -Ei '\.(js|jsx|ts|tsx)$' || true)
+for f in $CLIENTES; do
+  [ -f "$f" ] || continue
+  if grep -qE "^[[:space:]]*['\"]use client['\"]" "$f" \
+     && grep -qE 'SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|criarClienteAdmin|lib/supabase/(server|servidor|admin|integracao)' "$f"; then
+    echo "❌ $f é Client Component e cita a secret key ou um cliente de servidor (lib/supabase/servidor, admin, integracao)."
+    FALHOU=1
+  fi
+done
+
+# Tipos: opcional, porque leva alguns segundos. Descomente se o projeto aguenta.
+# npx --no-install tsc --noEmit || FALHOU=1
+
+if [ "$FALHOU" -ne 0 ]; then
+  echo
+  echo "❌ Commit abortado. Corrija os achados acima e tente de novo."
+  echo "   Se for falso positivo, use o marcador de exceção documentado no scanner."
+  exit 1
+fi
+
+echo "✅ pre-commit: nada encontrado."

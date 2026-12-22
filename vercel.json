@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "tique": {
+      "schedule": "* * * * *",
+      "jitter": 1,
+      "path": "/api/interno/tique",
+      "requestMethod": "POST"
+    }
+  }
+}
